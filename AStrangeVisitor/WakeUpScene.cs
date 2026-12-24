@@ -27,10 +27,6 @@ internal sealed class WakeUpScene : IDisposable
     private static readonly double[] Knocks = { 2500, 3150, 3800 };
 
     private const double StepFrameTime = 260;
-    private const int LightSize = 256;
-    private const int LightPixel = 5;
-    private static readonly Color Dark = new(5, 6, 18);
-    private static Texture2D? LightTexture;
 
     /// <summary>The walking animation frames when facing down, sideways, and up.</summary>
     private static readonly int[] DownFrames = { 1, 0, 2, 0 }, SideFrames = { 7, 6, 8, 6 }, UpFrames = { 13, 12, 14, 12 };
@@ -193,7 +189,7 @@ internal sealed class WakeUpScene : IDisposable
         if (blackness < 1 && this.Elapsed >= RoomTime)
         {
             this.DrawDream(b, width, height);
-            this.DrawDarkness(b, width, height);
+            Nightmare.DrawDarkness(b, width, height, 1 + 0.08f * Math.Min(1, this.Strength) * MathF.Sin((float)this.Elapsed / 900)); // the light breathes
         }
         b.Draw(Game1.staminaRect, new Rectangle(0, 0, width, height), Color.Black * blackness);
     }
@@ -271,69 +267,13 @@ internal sealed class WakeUpScene : IDisposable
     /// <summary>Draw a warped copy of the room over the real one.</summary>
     private void DrawDream(SpriteBatch b, int width, int height)
     {
-        // the finished image of the world, which the game only keeps if it isn't drawing straight to the window
-        RenderTarget2D? world = Game1.game1.screen;
-        if (this.Strength <= 0 || world == null || world.IsDisposed || Game1.game1.uiScreen == null || !Game1.game1.ShouldDrawOnBuffer())
-            return;
-
         double seconds = this.Elapsed / 1000;
         float stretch = this.Stretch;
         float buildUp = (float)Math.Clamp((this.Elapsed - RoomTime) / (WalkTime + this.WalkLength * StopAt - RoomTime), 0, 1);
         float strength = this.Strength * (0.4f + 0.6f * buildUp + 0.6f * stretch);
 
-        Rectangle area = new(0, 0, width, height);
-        Vector2 center = this.GetPlayerOnScreen() / new Vector2(width, height);
         Vector2 zoom = new(1 + 0.03f * this.Strength * MathF.Sin((float)seconds * 0.8f), 1 + 0.6f * this.Strength * stretch);
         float tilt = 0.035f * strength * MathF.Sin((float)seconds * 0.5f);
-
-        b.Draw(Game1.staminaRect, area, Color.Black);
-        Dream.Draw(b, world, area, seconds, strength, center, zoom, tilt, 1, SamplerState.LinearClamp);
-        Dream.Draw(b, world, area, seconds + 2.5, strength * 1.8f, center, zoom * 1.04f, -tilt, 0.3f * Math.Min(1, strength), SamplerState.LinearClamp); // double vision
-    }
-
-    private Vector2 GetPlayerOnScreen()
-    {
-        return Utility.ModifyCoordinatesForUIScale(Game1.GlobalToLocal(Game1.viewport, Game1.player.Position + new Vector2(32, -16)));
-    }
-
-    /// <summary>Darken the room except for a small area around the player.</summary>
-    private void DrawDarkness(SpriteBatch b, int width, int height)
-    {
-        Texture2D light = GetLightTexture();
-        Vector2 center = this.GetPlayerOnScreen();
-        int size = (int)(LightSize * LightPixel * (1 + 0.08 * Math.Min(1, this.Strength) * Math.Sin(this.Elapsed / 900))); // the light breathes
-        Rectangle area = new((int)center.X - size / 2, (int)center.Y - size / 2, size, size);
-        b.Draw(light, area, Color.White);
-
-        Color outside = Dark * 0.97f;
-        Fill(b, 0, 0, width, area.Top, outside);
-        Fill(b, 0, area.Bottom, width, height, outside);
-        Fill(b, 0, Math.Max(0, area.Top), area.Left, Math.Min(height, area.Bottom), outside);
-        Fill(b, area.Right, Math.Max(0, area.Top), width, Math.Min(height, area.Bottom), outside);
-    }
-
-    private static void Fill(SpriteBatch b, int left, int top, int right, int bottom, Color color)
-    {
-        if (right > left && bottom > top)
-            b.Draw(Game1.staminaRect, new Rectangle(left, top, right - left, bottom - top), color);
-    }
-
-    private static Texture2D GetLightTexture()
-    {
-        if (LightTexture is { IsDisposed: false })
-            return LightTexture;
-
-        Color[] pixels = new Color[LightSize * LightSize];
-        for (int i = 0; i < pixels.Length; i++)
-        {
-            float x = i % LightSize - LightSize / 2f + 0.5f, y = i / LightSize - LightSize / 2f + 0.5f;
-            float distance = MathF.Sqrt(x * x + y * y) / (LightSize * 0.26f);
-            float darkness = MathF.Floor(Math.Min(1, distance) * 9) / 9; // visible steps, like the hall light
-            pixels[i] = Dark * MathHelper.Lerp(0.42f, 0.97f, darkness);
-        }
-
-        LightTexture = new Texture2D(Game1.graphics.GraphicsDevice, LightSize, LightSize);
-        LightTexture.SetData(pixels);
-        return LightTexture;
+        Nightmare.DrawWorld(b, width, height, seconds, strength, zoom, tilt);
     }
 }

@@ -5,7 +5,6 @@ using SkiaSharp;
 using StardewModdingAPI;
 using StardewValley;
 using StardewValley.BellsAndWhistles;
-using StardewValley.GameData;
 using StardewValley.Menus;
 
 namespace AStrangeVisitor;
@@ -34,9 +33,6 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
     private const double EntranceEnd = EntranceStart + CatEntrance.Length;
     private const double LeaveTime = 1700;
 
-    /// <summary>The music layer for the encounter. It hides whatever is playing below it, which resumes when the layer is removed.</summary>
-    private const MusicContext MusicLayer = MusicContext.MiniGame;
-
     private const int Padding = 28;
     private const int FirstButtonId = 1000;
 
@@ -63,7 +59,6 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
     private Rectangle Box;
     private double Elapsed;
     private double? LeaveStart;
-    private string? Music;
 
     /// <summary>The sounds to play before the cat has settled, in order.</summary>
     private readonly (double Time, string Cue, int Pitch)[] Sounds;
@@ -139,7 +134,7 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         Game1.displayHUD = false;
         if (this.WakeUp != null)
         {
-            this.SetMusic("none");
+            Nightmare.SetMusic("none");
             this.RunWakeUp(scene => scene.Update(time.ElapsedGameTime.TotalMilliseconds));
             if (this.WakeUp?.IsDone == true)
                 this.EndWakeUp();
@@ -150,7 +145,7 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         this.Elapsed += time.ElapsedGameTime.TotalMilliseconds;
 
         // silence while the door is closed, then a low cave drone from the hall
-        this.SetMusic(this.Elapsed < CreakStart ? "none" : "Upper_Ambient");
+        Nightmare.SetMusic(this.Elapsed < CreakStart ? "none" : "Upper_Ambient");
 
         while (this.NextSound < this.Sounds.Length && this.Elapsed >= this.Sounds[this.NextSound].Time)
         {
@@ -223,23 +218,10 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
     {
         this.EndWakeUp();
         Game1.displayHUD = this.OldDisplayHud;
-        Game1.stopMusicTrack(MusicLayer);
+        Nightmare.StopMusic();
         this.DoorTexture?.Dispose();
         this.DoorTexture = null;
         this.DoorTextureIndex = -1;
-    }
-
-    private void SetMusic(string track)
-    {
-        if (this.Music == track)
-            return;
-
-        // the game remembers every track the player has heard, but an encounter shouldn't leave anything in the save
-        bool wasHeard = Game1.player.songsHeard.Contains(track);
-        Game1.changeMusicTrack(track, track_interruptable: false, MusicLayer);
-        if (!wasHeard)
-            Game1.player.songsHeard.Remove(track);
-        this.Music = track;
     }
 
     /// <summary>Do something with the wake-up scene, or skip to the door if it fails.</summary>
