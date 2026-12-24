@@ -48,6 +48,8 @@ internal sealed class ModEntry : Mod
             + "Usage: cat_summon <black|devil>\nUsage: cat_summon black <scratch|flee|stray>\nUsage: cat_summon devil <deal|code>",
             this.OnSummonCommand
         );
+        helper.ConsoleCommands.Add("cat_code", "Shows today's cheat code.", (_, _) => this.OnCodeCommand(give: false));
+        helper.ConsoleCommands.Add("cat_give", "Adds whatever you're missing for today's cheat code to your inventory.", (_, _) => this.OnCodeCommand(give: true));
     }
 
     /// <summary>At 100% zoom the game draws the world straight to the window, so there'd be no image of it to warp.</summary>
@@ -179,6 +181,26 @@ internal sealed class ModEntry : Mod
         {
             this.Hunt.Stop();
             Game1.activeClickableMenu = this.Encounters.Create(kind, outcome, offer);
+        }
+    }
+
+    private void OnCodeCommand(bool give)
+    {
+        CheatCode? code = Context.IsWorldReady && !Context.IsMultiplayer ? this.Codes.Today : null;
+        if (code == null)
+        {
+            this.Monitor.Log("There's no code. Load a singleplayer save first. If you did, you haven't found enough items yet.", LogLevel.Error);
+            return;
+        }
+
+        this.Monitor.Log($"Today's code is {this.Codes.Describe(code)}.", LogLevel.Info);
+        if (!give)
+            return;
+        foreach (CodeItem item in code.Items)
+        {
+            int missing = item.Amount - item.Carried;
+            if (missing > 0 && !Game1.player.addItemToInventoryBool(ItemRegistry.Create(item.ItemId, missing)))
+                this.Monitor.Log($"There's no room in your inventory for {missing} {item.Sample.DisplayName}.", LogLevel.Error);
         }
     }
 
