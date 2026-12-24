@@ -178,6 +178,8 @@ internal sealed class EncounterMenu : IClickableMenu
 
         foreach (ClickableComponent button in this.Buttons)
         {
+            if (button.containsPoint(Game1.getMouseX(), Game1.getMouseY()))
+                Fill(b, button.bounds, Color.SaddleBrown * 0.25f);
             int textY = button.bounds.Y + (button.bounds.Height - font.LineSpacing) / 2;
             Utility.drawTextWithShadow(b, "> " + button.name, font, new Vector2(button.bounds.X + 12, textY), Game1.textColor);
         }
