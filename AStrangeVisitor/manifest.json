@@ -1,0 +1,10 @@
+{
+  "Name": "A Strange Visitor",
+  "Author": "tomandes",
+  "Version": "0.1.0",
+  "Description": "A black cat or a devil cat visits you before you fall asleep.",
+  "UniqueID": "tomandes.AStrangeVisitor",
+  "EntryDll": "AStrangeVisitor.dll",
+  "MinimumApiVersion": "4.5.0",
+  "UpdateKeys": []
+}
