@@ -205,7 +205,7 @@ internal sealed class EncounterMenu : IClickableMenu
             int feet = (int)MathHelper.Lerp(door.Bottom, door.Bottom + this.height * 0.07f, walk);
             int spriteFrame = !this.IntroDone
                 ? (int)(this.Elapsed / 130) % 4
-                : CatSprites.SitFrame;
+                : this.Elapsed % 3200 > 3050 ? CatSprites.BlinkFrame : CatSprites.SitFrame;
             b.Draw(this.Cat, new Rectangle((this.width - size) / 2, feet - size, size, size), CatSprites.GetFrame(spriteFrame), Color.White);
         }
 

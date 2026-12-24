@@ -11,6 +11,7 @@ internal static class CatSprites
 {
     public const int FrameSize = 32;
     public const int SitFrame = 18;
+    public const int BlinkFrame = 19;
 
     /// <summary>The top pixel of the eyes in each front-facing frame. Eyes are two pixels high, at X positions 14 and 18.</summary>
     private static readonly Dictionary<int, int> EyeRows = new() { [0] = 23, [1] = 24, [2] = 23, [3] = 24, [SitFrame] = 18 };
