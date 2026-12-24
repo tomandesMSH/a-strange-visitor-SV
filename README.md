@@ -1,4 +1,4 @@
-# A Strange Visitor
+# a strange visitor
 
 A SMAPI mod for Stardew Valley 1.6.15. When you go to bed, the door opens and a black cat or a devil cat walks in.
 
