@@ -12,6 +12,8 @@ internal sealed class ModEntry : Mod
     // set in Entry
     private ModConfig Config = null!;
     private Boosts Boosts = null!;
+    private CheatCodes Codes = null!;
+    private Hunt Hunt = null!;
     private Encounters Encounters = null!;
     private StrayCat StrayCat = null!;
 
@@ -22,11 +24,13 @@ internal sealed class ModEntry : Mod
     {
         this.Config = helper.ReadConfig<ModConfig>();
         this.Boosts = new Boosts(this.ModManifest.UniqueID, helper, this.Config);
-        this.Encounters = new Encounters(helper.Translation, this.Config, this.Boosts, this.Monitor);
+        this.Codes = new CheatCodes(helper, this.Config, this.Monitor);
+        this.Hunt = new Hunt(helper, this.Config, this.Monitor, key => this.ShowMessage(key));
+        this.Encounters = new Encounters(helper.Translation, this.Config, this.Boosts, this.Codes, this.Hunt, this.Monitor);
         this.StrayCat = new StrayCat(helper, this.Monitor, this.OnStrayCatFound);
         EncounterMenu.DoorFolder = Path.Combine(helper.DirectoryPath, "assets", "door");
 
-        SleepInterceptor.Apply(helper, this.ModManifest.UniqueID, this.Monitor, () => this.Encounters.HasVisitorTonight(), () => this.Encounters.Create());
+        SleepInterceptor.Apply(helper, this.ModManifest.UniqueID, this.Monitor, () => this.Encounters.HasVisitorTonight(), () => this.Encounters.Create(), this.Hunt, code => this.Encounters.CompleteCode(code));
 
         helper.Events.GameLoop.UpdateTicked += (_, _) => (Game1.activeClickableMenu as EncounterMenu)?.AfterGameUpdate();
         helper.Events.Display.RenderedStep += (_, e) =>
@@ -41,7 +45,7 @@ internal sealed class ModEntry : Mod
         helper.ConsoleCommands.Add(
             "cat_summon",
             "Starts an encounter right away, without sleeping. What happens in it still applies to the next day.\n\n"
-            + "Usage: cat_summon <black|devil>\nUsage: cat_summon black <scratch|flee|stray>",
+            + "Usage: cat_summon <black|devil>\nUsage: cat_summon black <scratch|flee|stray>\nUsage: cat_summon devil <deal|code>",
             this.OnSummonCommand
         );
     }
@@ -64,7 +68,7 @@ internal sealed class ModEntry : Mod
 
     private static void After_ShouldDrawOnBuffer(ref bool __result)
     {
-        if (Game1.activeClickableMenu is EncounterMenu { NeedsWorldImage: true })
+        if (Nightmare.HuntNeedsWorldImage || Game1.activeClickableMenu is EncounterMenu { NeedsWorldImage: true })
             __result = true;
     }
 
@@ -76,7 +80,10 @@ internal sealed class ModEntry : Mod
         if (Context.IsMultiplayer)
             this.Monitor.Log("This mod only supports singleplayer, so it's disabled for this multiplayer save.", LogLevel.Warn);
         else
+        {
             this.Today = this.Helper.Data.ReadSaveData<SaveState>(SaveKey);
+            this.Codes.Load();
+        }
     }
 
     /// <summary>Store last night's encounter with the new day, or clear the entry if there wasn't one.</summary>
@@ -88,6 +95,7 @@ internal sealed class ModEntry : Mod
         this.Today = this.Encounters.Tomorrow;
         this.Encounters.Tomorrow = null;
         this.Helper.Data.WriteSaveData(SaveKey, this.Today);
+        this.Codes.Save();
     }
 
     /// <summary>Apply last night's encounter. This also runs after loading a save, which starts from full health and energy again.</summary>
@@ -95,6 +103,8 @@ internal sealed class ModEntry : Mod
     {
         this.Boosts.Clear();
         this.StrayCat.Remove();
+        if (!Context.IsMultiplayer)
+            this.Codes.StartDay();
 
         SaveState? today = this.Today;
         this.Today = null;
@@ -146,7 +156,7 @@ internal sealed class ModEntry : Mod
         this.ShowMessage("stray.found", new { boost = this.Boosts.Describe(boost) });
     }
 
-    private void ShowMessage(string key, object tokens)
+    private void ShowMessage(string key, object? tokens = null)
     {
         string text = Game1.parseText(this.Helper.Translation.Get(key, tokens), Game1.dialogueFont, 640);
         Game1.addHUDMessage(new HUDMessage(text) { noIcon = true, timeLeft = 7000 });
@@ -156,14 +166,20 @@ internal sealed class ModEntry : Mod
     {
         CatKind? kind = Parse<CatKind>(args.ElementAtOrDefault(0));
         BlackCatOutcome? outcome = Parse<BlackCatOutcome>(args.ElementAtOrDefault(1));
-        bool valid = args.Length == 1 ? kind != null : args.Length == 2 && kind == CatKind.Black && outcome != null;
+        DevilCatOffer? offer = Parse<DevilCatOffer>(args.ElementAtOrDefault(1));
+        bool valid = args.Length == 1 ? kind != null : args.Length == 2 && (kind == CatKind.Black ? outcome != null : kind == CatKind.Devil && offer != null);
 
         if (!valid)
-            this.Monitor.Log("Usage: cat_summon <black|devil>, or cat_summon black <scratch|flee|stray>", LogLevel.Error);
+            this.Monitor.Log("Usage: cat_summon <black|devil>, cat_summon black <scratch|flee|stray>, or cat_summon devil <deal|code>", LogLevel.Error);
         else if (!Context.IsPlayerFree || Context.IsMultiplayer)
             this.Monitor.Log("Load a singleplayer save and close any menus first.", LogLevel.Error);
+        else if (offer == DevilCatOffer.Code && this.Codes.Today == null)
+            this.Monitor.Log("There's no code today, because you haven't found enough items yet.", LogLevel.Error);
         else
-            Game1.activeClickableMenu = this.Encounters.Create(kind, outcome);
+        {
+            this.Hunt.Stop();
+            Game1.activeClickableMenu = this.Encounters.Create(kind, outcome, offer);
+        }
     }
 
     private static T? Parse<T>(string? value) where T : struct, Enum

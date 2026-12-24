@@ -21,7 +21,13 @@ internal sealed class SleepInterceptor
         /// <summary>Sleep was confirmed, but the bed's question box is still closing.</summary>
         WaitingForMenu,
 
-        InEncounter
+        InEncounter,
+
+        /// <summary>The player went to bed during a hunt without having everything, but the bed's question box is still closing.</summary>
+        WaitingToAsk,
+
+        /// <summary>The player gave up the hunt, but the question box is still closing.</summary>
+        WaitingToSleep
     }
 
     private static SleepInterceptor? Instance;
@@ -30,24 +36,31 @@ internal sealed class SleepInterceptor
     private readonly Func<bool> HasVisitor;
     private readonly Func<IClickableMenu> CreateEncounter;
     private readonly MethodInfo StartSleep;
+    private readonly ITranslationHelper Translations;
+    private readonly Hunt Hunt;
+    private readonly Action<CheatCode> OnCodeCompleted;
 
     private Phase CurrentPhase = Phase.Idle;
     private GameLocation? SleepLocation;
     private bool HadEncounterToday;
     private bool IsResuming;
 
-    private SleepInterceptor(MethodInfo startSleep, Func<bool> hasVisitor, Func<IClickableMenu> createEncounter, IMonitor monitor)
+    private SleepInterceptor(MethodInfo startSleep, Func<bool> hasVisitor, Func<IClickableMenu> createEncounter, Hunt hunt, Action<CheatCode> onCodeCompleted, ITranslationHelper translations, IMonitor monitor)
     {
         this.StartSleep = startSleep;
         this.HasVisitor = hasVisitor;
         this.CreateEncounter = createEncounter;
+        this.Hunt = hunt;
+        this.OnCodeCompleted = onCodeCompleted;
+        this.Translations = translations;
         this.Monitor = monitor;
     }
 
     /// <summary>Patch the game.</summary>
     /// <param name="hasVisitor">Gets whether there's an encounter tonight.</param>
     /// <param name="createEncounter">Creates the menu for tonight's encounter.</param>
-    public static void Apply(IModHelper helper, string modId, IMonitor monitor, Func<bool> hasVisitor, Func<IClickableMenu> createEncounter)
+    /// <param name="onCodeCompleted">Called when the player goes to bed with everything from the hunt.</param>
+    public static void Apply(IModHelper helper, string modId, IMonitor monitor, Func<bool> hasVisitor, Func<IClickableMenu> createEncounter, Hunt hunt, Action<CheatCode> onCodeCompleted)
     {
         MethodInfo? startSleep = AccessTools.Method(typeof(GameLocation), "startSleep", Type.EmptyTypes);
         if (startSleep == null)
@@ -56,7 +69,7 @@ internal sealed class SleepInterceptor
             return;
         }
 
-        Instance = new SleepInterceptor(startSleep, hasVisitor, createEncounter, monitor);
+        Instance = new SleepInterceptor(startSleep, hasVisitor, createEncounter, hunt, onCodeCompleted, helper.Translation, monitor);
         new Harmony(modId).Patch(startSleep, prefix: new HarmonyMethod(typeof(SleepInterceptor), nameof(Before_StartSleep)));
 
         helper.Events.GameLoop.UpdateTicked += Instance.OnUpdateTicked;
@@ -77,6 +90,19 @@ internal sealed class SleepInterceptor
             return false;
         if (this.CurrentPhase != Phase.Idle)
             return true; // already on it
+        if (this.Hunt.IsActive)
+        {
+            if (this.Hunt.TryFinish() is CheatCode code)
+            {
+                this.HadEncounterToday = true;
+                this.OnCodeCompleted(code);
+                Game1.changeMusicTrack("none"); // don't bring the room's music back just for the fade to black
+                return false;
+            }
+            this.SleepLocation = location;
+            this.CurrentPhase = Phase.WaitingToAsk;
+            return true;
+        }
         if (this.HadEncounterToday || !Context.IsWorldReady || Context.IsMultiplayer)
             return false;
         if (Game1.player.sleptInTemporaryBed.Value)
@@ -120,7 +146,39 @@ internal sealed class SleepInterceptor
             }
         }
 
+        if (this.CurrentPhase == Phase.WaitingToAsk)
+        {
+            this.AskToGiveUp();
+            return;
+        }
+
+        // the player got up to gather a code
+        if (this.CurrentPhase == Phase.InEncounter && this.Hunt.IsActive)
+        {
+            this.CurrentPhase = Phase.Idle;
+            this.SleepLocation = null;
+            return;
+        }
+
         this.Sleep();
+    }
+
+    private void AskToGiveUp()
+    {
+        this.CurrentPhase = Phase.Idle; // closing the question in any way means they keep looking
+        Response[] responses =
+        {
+            new("Yes", this.Translations.Get("hunt.give-up")),
+            new("No", this.Translations.Get("hunt.keep-looking"))
+        };
+        (this.SleepLocation ?? Game1.currentLocation).createQuestionDialogue(this.Translations.Get("hunt.question"), responses, (_, answer) =>
+        {
+            if (answer != "Yes")
+                return;
+            this.Hunt.Stop();
+            this.HadEncounterToday = true;
+            this.CurrentPhase = Phase.WaitingToSleep;
+        });
     }
 
     private void Sleep()

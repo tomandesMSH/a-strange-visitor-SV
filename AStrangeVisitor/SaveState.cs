@@ -5,7 +5,7 @@ namespace AStrangeVisitor;
 /// <param name="Amount">How much to add, before the configured strength.</param>
 internal sealed record Boost(string Id, int Amount);
 
-/// <summary>What last night's encounter does today. This is the only thing stored in the save, and only for one day.</summary>
+/// <summary>What last night's encounter does today. This is only stored for one day.</summary>
 internal sealed class SaveState
 {
     /// <summary>The <c>DaysPlayed</c> value for the day this applies to.</summary>

@@ -14,11 +14,17 @@ namespace AStrangeVisitor;
 /// <param name="OnChosen">Applies the choice, and returns the next page or <c>null</c> to end the encounter.</param>
 internal sealed record EncounterChoice(string Label, Func<EncounterPage?> OnChosen);
 
+/// <summary>An item listed on a page.</summary>
+internal sealed record PageItem(Item Sample, string Text, bool IsOwned);
+
 /// <summary>What the cat says, and how the player can respond. The last choice is the one used for Escape / B, so it should be the safe one.</summary>
 internal sealed record EncounterPage(string Text, params EncounterChoice[] Choices)
 {
     /// <summary>Whether the cat walks back out when this page is shown.</summary>
     public bool CatLeaves { get; init; }
+
+    /// <summary>The items to list below the text.</summary>
+    public PageItem[] Items { get; init; } = Array.Empty<PageItem>();
 }
 
 /// <summary>The full-screen encounter: the room goes dark, a prerendered door swings open, and a cat makes its entrance. At home, that starts with <see cref="WakeUpScene"/>.</summary>
@@ -35,6 +41,7 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
 
     private const int Padding = 28;
     private const int FirstButtonId = 1000;
+    private const int ItemRowHeight = 42;
 
     private readonly CatKind Kind;
     private readonly IMonitor Monitor;
@@ -57,6 +64,7 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
     private EncounterPage Page;
     private string WrappedText = "";
     private Rectangle Box;
+    private int ItemsOffset;
     private double Elapsed;
     private double? LeaveStart;
 
@@ -299,6 +307,9 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         int textWidth = boxWidth - Padding * 2;
         this.WrappedText = Game1.parseText(this.Page.Text, font, textWidth);
         int buttonOffset = Padding + (int)font.MeasureString(this.WrappedText).Y + 20;
+        this.ItemsOffset = buttonOffset;
+        if (this.Page.Items.Length > 0)
+            buttonOffset += this.Page.Items.Length * ItemRowHeight + 14;
 
         this.Buttons = new List<ClickableComponent>();
         for (int i = 0; i < this.Page.Choices.Length; i++)
@@ -443,6 +454,14 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         Fill(b, this.Box, Color.Black * 0.78f);
         Color textColor = new(232, 224, 210);
         b.DrawString(Game1.smallFont, this.WrappedText, new Vector2(this.Box.X + Padding, this.Box.Y + Padding), textColor);
+
+        Vector2 position = new(this.Box.X + Padding, this.Box.Y + this.ItemsOffset);
+        foreach (PageItem item in this.Page.Items)
+        {
+            Hunt.DrawIcon(b, item.Sample, position);
+            b.DrawString(Game1.smallFont, item.Text, position + new Vector2(48, 2), item.IsOwned ? new Color(150, 230, 90) : new Color(255, 170, 40));
+            position.Y += ItemRowHeight;
+        }
 
         foreach (ClickableComponent button in this.Buttons)
         {

@@ -14,12 +14,27 @@
   "devil.accepted": "\"Sleep well.\" It leaves without looking back.",
   "devil.refused": "\"Another night, then.\" It leaves without looking back.",
 
+  "devil.code-greeting": "\"Prove that you know {{skill}}, and tomorrow you'll know more.\" Get up, gather this from your chests, and take it back to bed. You have {{time}}, and you keep everything.\n\n{{boost}}",
+  "devil.code-impossible": "\"Prove that you know {{skill}}.\" It looks past you, toward your chests. You don't have everything it wants.",
+  "devil.code-have": "{{amount}} {{item}}",
+  "devil.code-missing": "{{amount}} {{item}} ({{missing}} missing)",
+  "devil.code-accept": "Get up and look for it",
+  "devil.code-show": "Show what you're carrying",
+  "devil.code-lack": "Shake your head",
+  "devil.code-left": "\"Then you don't know it well enough.\" It leaves without looking back.",
+
   "hunt.title": "The cat is waiting: {{time}}",
   "hunt.complete": "That's everything. Go back to bed.",
   "hunt.over": "The heartbeat stops. The cat isn't waiting anymore.",
   "hunt.question": "You don't have everything the cat asked for.",
   "hunt.give-up": "Give up and sleep",
   "hunt.keep-looking": "Keep looking",
+
+  "skill.mining": "mining",
+  "skill.fishing": "fishing",
+  "skill.farming": "farming",
+  "skill.foraging": "foraging",
+  "skill.combat": "combat",
 
   "boost.name": "A strange visitor",
   "boost.source": "the cat",

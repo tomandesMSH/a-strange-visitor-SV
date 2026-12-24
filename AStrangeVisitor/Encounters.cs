@@ -1,10 +1,13 @@
 using StardewModdingAPI;
 using StardewValley;
 using StardewValley.Extensions;
+using StardewValley.Locations;
 
 namespace AStrangeVisitor;
 
 internal enum BlackCatOutcome { Scratch, Flee, Stray }
+
+internal enum DevilCatOffer { Deal, Code }
 
 /// <summary>Decides who visits, what they do, and what it means for the next day.</summary>
 /// <remarks>Every roll is seeded by the save and day, so reloading doesn't change the visit.</remarks>
@@ -14,6 +17,7 @@ internal sealed class Encounters
     private const int BlackCatSeed = 72103;
     private const int DealSeed = 72104;
     private const int FoundSeed = 72105;
+    private const int OfferSeed = 72107;
 
     /// <summary>The possible deals: price key, amount, and whether it's paid in health (or energy).</summary>
     private static readonly (string Id, int Amount, bool PaidInHealth)[] Deals =
@@ -29,16 +33,20 @@ internal sealed class Encounters
     private readonly ITranslationHelper Translations;
     private readonly ModConfig Config;
     private readonly Boosts Boosts;
+    private readonly CheatCodes Codes;
+    private readonly Hunt Hunt;
     private readonly IMonitor Monitor;
 
     /// <summary>What tonight's encounter will do tomorrow.</summary>
     public SaveState? Tomorrow { get; set; }
 
-    public Encounters(ITranslationHelper translations, ModConfig config, Boosts boosts, IMonitor monitor)
+    public Encounters(ITranslationHelper translations, ModConfig config, Boosts boosts, CheatCodes codes, Hunt hunt, IMonitor monitor)
     {
         this.Translations = translations;
         this.Config = config;
         this.Boosts = boosts;
+        this.Codes = codes;
+        this.Hunt = hunt;
         this.Monitor = monitor;
     }
 
@@ -56,12 +64,15 @@ internal sealed class Encounters
     /// <summary>Create an encounter.</summary>
     /// <param name="kind">The visitor, or <c>null</c> for tonight's own.</param>
     /// <param name="outcome">What the black cat does, or <c>null</c> for tonight's own.</param>
-    public EncounterMenu Create(CatKind? kind = null, BlackCatOutcome? outcome = null)
+    /// <param name="offer">What the devil cat offers, or <c>null</c> for tonight's own.</param>
+    public EncounterMenu Create(CatKind? kind = null, BlackCatOutcome? outcome = null, DevilCatOffer? offer = null)
     {
         kind ??= Utility.CreateDaySaveRandom(VisitorSeed).NextDouble() < this.Config.BlackCatChance ? CatKind.Black : CatKind.Devil;
         EncounterPage page = kind == CatKind.Black
             ? this.CreateBlackCatPage(outcome ?? this.RollOutcome())
-            : this.CreateDevilCatPage();
+            : (offer ?? this.RollOffer()) == DevilCatOffer.Code && this.Codes.Today != null
+                ? this.CreateCodePage(this.Codes.Today)
+                : this.CreateDealPage();
 
         this.Monitor.Log($"Starting an encounter with the {kind} cat.", LogLevel.Trace);
         return new EncounterMenu(kind.Value, page, this.Config.WakeUpScene, (float)this.Config.DreamStrength, this.Monitor);
@@ -110,7 +121,64 @@ internal sealed class Encounters
         }));
     }
 
-    private EncounterPage CreateDevilCatPage()
+    private DevilCatOffer RollOffer()
+    {
+        // the chests at home are out of reach from anywhere else
+        return Game1.currentLocation is FarmHouse && Utility.CreateDaySaveRandom(OfferSeed).NextDouble() < this.Config.CodeChance
+            ? DevilCatOffer.Code
+            : DevilCatOffer.Deal;
+    }
+
+    private EncounterPage CreateCodePage(CheatCode code)
+    {
+        Dictionary<string, int> atHome = CheatCodes.CountAtHome();
+        PageItem[] items = code.Items
+            .Select(p =>
+            {
+                int owned = atHome.GetValueOrDefault(p.ItemId);
+                string key = owned >= p.Amount ? "devil.code-have" : "devil.code-missing";
+                return new PageItem(p.Sample, this.Translations.Get(key, new { amount = p.Amount, item = p.Sample.DisplayName, missing = p.Amount - owned }), owned >= p.Amount);
+            })
+            .ToArray();
+        EncounterChoice refuse = new(this.Translations.Get("devil.refuse"), () => this.CreateLastPage("devil.refused"));
+
+        object tokens = new
+        {
+            skill = this.Translations.Get($"skill.{code.Skill}"),
+            boost = string.Join(", ", code.Boosts.Select(this.Boosts.Describe)),
+            time = TimeSpan.FromSeconds(this.Config.CodeSeconds).ToString(@"m\:ss")
+        };
+        if (items.Any(p => !p.IsOwned))
+        {
+            return new EncounterPage(
+                this.Translations.Get("devil.code-impossible", tokens),
+                new EncounterChoice(this.Translations.Get("devil.code-lack"), () => this.CreateLastPage("devil.code-left"))
+            ) { Items = items };
+        }
+
+        EncounterChoice accept = code.IsCarried
+            ? new(this.Translations.Get("devil.code-show"), () =>
+            {
+                this.CompleteCode(code);
+                return this.CreateLastPage("devil.accepted");
+            })
+            : new(this.Translations.Get("devil.code-accept"), () =>
+            {
+                this.Hunt.Start(code);
+                return null;
+            });
+        return new EncounterPage(this.Translations.Get("devil.code-greeting", tokens), accept, refuse) { Items = items };
+    }
+
+    /// <summary>Earn the boosts for a code.</summary>
+    public void CompleteCode(CheatCode code)
+    {
+        this.StartTomorrow().Boosts.AddRange(code.Boosts);
+        Game1.playSound("shadowDie");
+        this.Monitor.Log($"Completed the code for {code.Skill}.", LogLevel.Trace);
+    }
+
+    private EncounterPage CreateDealPage()
     {
         Random random = Utility.CreateDaySaveRandom(DealSeed);
         List<EncounterChoice> choices = Deals
