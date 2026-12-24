@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 using StardewValley;
 using StardewValley.BellsAndWhistles;
 using StardewValley.Menus;
@@ -11,7 +12,7 @@ namespace AStrangeVisitor;
 /// <param name="OnChosen">Applies the choice, and returns the next page or <c>null</c> to end the encounter.</param>
 internal sealed record EncounterChoice(string Label, Func<EncounterPage?> OnChosen);
 
-/// <summary>What the cat says, and how the player can respond.</summary>
+/// <summary>What the cat says, and how the player can respond. The last choice is the one used for Escape / B, so it should be the safe one.</summary>
 internal sealed record EncounterPage(string Text, params EncounterChoice[] Choices);
 
 /// <summary>The full-screen encounter: the room goes dark, a door opens, and a cat walks in.</summary>
@@ -78,6 +79,22 @@ internal sealed class EncounterMenu : IClickableMenu
         int index = this.Buttons.FindIndex(p => p.containsPoint(x, y));
         if (index >= 0)
             this.Choose(index);
+    }
+
+    public override void receiveKeyPress(Keys key)
+    {
+        if (!Game1.options.doesInputListContain(Game1.options.menuButton, key))
+            base.receiveKeyPress(key);
+        else if (!this.IntroDone)
+            this.SkipIntro();
+        else
+            this.Choose(this.Buttons.Count - 1);
+    }
+
+    /// <summary>Whether the game may close the menu by itself. It only closes through a choice.</summary>
+    public override bool readyToClose()
+    {
+        return false;
     }
 
     public override void gameWindowSizeChanged(Rectangle oldBounds, Rectangle newBounds)
