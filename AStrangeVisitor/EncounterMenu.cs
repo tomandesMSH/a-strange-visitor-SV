@@ -22,7 +22,7 @@ internal sealed record EncounterPage(string Text, params EncounterChoice[] Choic
     public bool CatLeaves { get; init; }
 }
 
-/// <summary>The full-screen encounter: the room goes dark, a prerendered door swings open, and a cat walks in. At home, that starts with <see cref="WakeUpScene"/>.</summary>
+/// <summary>The full-screen encounter: the room goes dark, a prerendered door swings open, and a cat makes its entrance. At home, that starts with <see cref="WakeUpScene"/>.</summary>
 /// <remarks>The game pauses time while a menu is open in singleplayer.</remarks>
 internal sealed class EncounterMenu : IClickableMenu, IDisposable
 {
@@ -30,8 +30,8 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
     private const double DoorStart = 1100;
     private const double DoorFrameTime = 100;
     private const double CreakStart = DoorStart + 650;
-    private const double WalkStart = DoorStart + 2700;
-    private const double WalkEnd = WalkStart + 1900;
+    private const double EntranceStart = DoorStart + 2700;
+    private const double EntranceEnd = EntranceStart + CatEntrance.Length;
     private const double LeaveTime = 1700;
 
     /// <summary>The music layer for the encounter. It hides whatever is playing below it, which resumes when the layer is removed.</summary>
@@ -51,6 +51,9 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
 
     private readonly bool OldDisplayHud;
 
+    /// <summary>How dreamlike everything looks, or 0 for none.</summary>
+    private readonly float DreamStrength;
+
     /// <summary>The scene before the door, until it's done.</summary>
     private WakeUpScene? WakeUp;
     private readonly bool StartsBlack;
@@ -61,9 +64,11 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
     private double Elapsed;
     private double? LeaveStart;
     private string? Music;
-    private bool PlayedLatchSound;
-    private bool PlayedCreakSound;
-    private bool PlayedCatSound;
+
+    /// <summary>The sounds to play before the cat has settled, in order.</summary>
+    private readonly (double Time, string Cue, int Pitch)[] Sounds;
+    private int NextSound;
+
     private bool Failed;
 
     /// <summary>The visible buttons. This must be a public field so the game finds it for controller navigation.</summary>
@@ -72,18 +77,23 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
     /// <summary>The folder containing the door frames.</summary>
     public static string DoorFolder { get; set; } = "";
 
-    private bool IntroDone => this.Elapsed >= WalkEnd;
+    private bool IntroDone => this.Elapsed >= EntranceEnd;
 
-    public EncounterMenu(CatKind kind, EncounterPage page, bool playWakeUp, IMonitor monitor)
+    public EncounterMenu(CatKind kind, EncounterPage page, bool playWakeUp, float dreamStrength, IMonitor monitor)
         : base(0, 0, Game1.uiViewport.Width, Game1.uiViewport.Height)
     {
         this.Kind = kind;
+        this.DreamStrength = Math.Clamp(dreamStrength, 0, 2);
         this.Page = page;
         this.Monitor = monitor;
         this.Cat = CatSprites.Get(kind);
         this.DoorFrames = Directory.GetFiles(DoorFolder, "*.png").OrderBy(p => p, StringComparer.Ordinal).Select(File.ReadAllBytes).ToArray();
         if (this.DoorFrames.Length == 0)
             throw new InvalidOperationException($"There are no door images in '{DoorFolder}'. Try reinstalling the mod.");
+        this.Sounds = new[] { (DoorStart, "doorOpen", 1200), (CreakStart, "doorCreak", 1200) }
+            .Concat(CatEntrance.GetSounds(kind).Select(p => (p.Time + EntranceStart, p.Cue, p.Pitch)))
+            .OrderBy(p => p.Item1)
+            .ToArray();
         this.LayOut();
 
         this.OldDisplayHud = Game1.displayHUD;
@@ -91,7 +101,7 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         {
             try
             {
-                this.WakeUp = WakeUpScene.TryCreate();
+                this.WakeUp = WakeUpScene.TryCreate(this.DreamStrength);
             }
             catch (Exception ex)
             {
@@ -100,6 +110,15 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         }
         this.StartsBlack = this.WakeUp != null;
         this.Monitor.Log(this.WakeUp != null ? "Playing the wake-up scene." : "Skipping the wake-up scene: it's disabled, or there's no path from the bed to the door.", LogLevel.Trace);
+    }
+
+    /// <summary>Whether the game should keep the finished image of the world, so it can be warped.</summary>
+    public bool NeedsWorldImage => this.WakeUp != null && this.DreamStrength > 0;
+
+    /// <summary>Called while the game is drawing the world behind the menu.</summary>
+    public void DuringWorldDraw(SpriteBatch b)
+    {
+        this.WakeUp?.DrawSleeper(b);
     }
 
     /// <summary>Called after the game has updated the world behind the menu.</summary>
@@ -133,20 +152,10 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         // silence while the door is closed, then a low cave drone from the hall
         this.SetMusic(this.Elapsed < CreakStart ? "none" : "Upper_Ambient");
 
-        if (!this.PlayedLatchSound && this.Elapsed >= DoorStart)
+        while (this.NextSound < this.Sounds.Length && this.Elapsed >= this.Sounds[this.NextSound].Time)
         {
-            this.PlayedLatchSound = true;
-            Game1.playSound("doorOpen");
-        }
-        if (!this.PlayedCreakSound && this.Elapsed >= CreakStart)
-        {
-            this.PlayedCreakSound = true;
-            Game1.playSound("doorCreak");
-        }
-        if (!this.PlayedCatSound && this.Elapsed >= WalkEnd - 300)
-        {
-            this.PlayedCatSound = true;
-            Game1.playSound("cat");
+            (_, string cue, int pitch) = this.Sounds[this.NextSound++];
+            Game1.playSound(cue, pitch);
         }
         if (!wasDone && this.IntroDone)
             this.ResetSnap();
@@ -265,8 +274,9 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
             return;
         }
 
-        this.Elapsed = WalkEnd;
-        this.PlayedLatchSound = this.PlayedCreakSound = true;
+        this.Elapsed = EntranceEnd;
+        this.NextSound = this.Sounds.Length;
+        Game1.playSound("cat");
         this.ResetSnap();
     }
 
@@ -354,13 +364,17 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         int roomWidth = (int)Math.Ceiling(door.Width * scale), roomHeight = (int)Math.Ceiling(door.Height * scale);
         Rectangle room = new((this.width - roomWidth) / 2, (this.height - roomHeight) / 2, roomWidth, roomHeight);
 
-        b.Draw(door, room, Color.White * fade);
+        float brightness = fade * CatEntrance.GetLight(this.Elapsed - EntranceStart);
+        if (this.DreamStrength > 0)
+            Dream.Draw(b, door, room, this.Elapsed / 1000, this.GetDoorDream(), new Vector2(0.5f), Vector2.One, 0, brightness, SamplerState.PointClamp);
+        else
+            b.Draw(door, room, Color.White * brightness);
 
         this.DrawDust(b, room);
         this.DrawCat(b, room);
 
         // title
-        float titleFade = (float)Math.Clamp((this.Elapsed - WalkStart) / 900, 0, 1);
+        float titleFade = (float)Math.Clamp((this.Elapsed - EntranceEnd + 300) / 900, 0, 1);
         if (titleFade > 0)
         {
             string title = this.Kind == CatKind.Devil ? "Meeting a Devil Cat" : "Meeting a Black Cat";
@@ -373,6 +387,12 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
             this.DrawPage(b);
 
         this.drawMouse(b);
+    }
+
+    /// <summary>Get how much the door scene warps.</summary>
+    private float GetDoorDream()
+    {
+        return this.DreamStrength * CatEntrance.GetDream(this.Elapsed - EntranceStart);
     }
 
     /// <summary>Decode a door frame if it isn't the current one.</summary>
@@ -393,7 +413,7 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
     /// <summary>Draw dust floating in the light from the hall.</summary>
     private void DrawDust(SpriteBatch b, Rectangle room)
     {
-        float light = (float)Math.Clamp((this.Elapsed - WalkStart + 900) / 1500, 0, 1);
+        float light = (float)Math.Clamp((this.Elapsed - EntranceStart + 900) / 1500, 0, 1) * CatEntrance.GetLight(this.Elapsed - EntranceStart);
         if (light <= 0)
             return;
 
@@ -411,14 +431,19 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
 
     private void DrawCat(SpriteBatch b, Rectangle room)
     {
-        if (this.Elapsed < WalkStart)
+        if (this.Elapsed < EntranceStart)
             return;
 
+        double seconds = this.Elapsed / 1000;
+        if (!this.IntroDone)
+        {
+            CatEntrance.Draw(b, this.Cat, this.Kind, room, this.Elapsed - EntranceStart, seconds, this.DreamStrength);
+            return;
+        }
+
         // 0 is far down the hall, and 1 is on the threshold
-        double walked = Math.Clamp((this.Elapsed - WalkStart) / (WalkEnd - WalkStart), 0, 1);
-        int frame = !this.IntroDone ? (int)(this.Elapsed / 140) % 4
-            : this.Kind == CatKind.Black && this.Elapsed % 3200 > 3050 ? CatSprites.BlinkFrame // the devil cat never blinks
-            : CatSprites.SitFrame;
+        double walked = 1;
+        int frame = this.Kind == CatKind.Black && this.Elapsed % 3200 > 3050 ? CatSprites.BlinkFrame : CatSprites.SitFrame; // the devil cat never blinks
         if (this.LeaveStart != null)
         {
             walked = 1 - (this.Elapsed - this.LeaveStart.Value) / LeaveTime;
@@ -427,17 +452,8 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
             frame = 8 + (int)(this.Elapsed / 140) % 4;
         }
 
-        float near = (float)(walked * walked); // perspective: it seems to speed up as it gets closer
-        int size = (int)MathHelper.Lerp(room.Height * 0.1f, room.Height * 0.36f, near);
-        int feet = room.Y + (int)MathHelper.Lerp(room.Height * 0.56f, room.Height * 0.87f, near);
-        int left = room.X + room.Width / 2 - size / 2;
-        float visible = (float)Math.Clamp(walked * 5, 0, 1);
-
-        // the hall light is behind the cat, so its shadow falls toward the player
-        int footPixels = size * 2 / CatSprites.FrameSize; // empty space below the feet
-        b.Draw(this.Cat, new Rectangle(left, feet - footPixels * 2, size, (int)(size * 0.8f)), CatSprites.GetFrame(frame), Color.Black * (0.45f * visible), 0, Vector2.Zero, SpriteEffects.FlipVertically, 0);
-        Color light = Color.Lerp(new Color(120, 132, 165), Color.White, near);
-        b.Draw(this.Cat, new Rectangle(left, feet - size + footPixels, size, size), CatSprites.GetFrame(frame), light * visible);
+        float near = (float)(walked * walked); // perspective: it seems to slow down as it gets further away
+        CatEntrance.DrawCat(b, this.Cat, CatEntrance.GetCatArea(room, near, seconds, this.GetDoorDream()), frame, near, (float)Math.Clamp(walked * 5, 0, 1));
     }
 
     private void DrawPage(SpriteBatch b)

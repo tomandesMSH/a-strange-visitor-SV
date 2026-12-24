@@ -1,3 +1,4 @@
+using HarmonyLib;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
@@ -28,6 +29,12 @@ internal sealed class ModEntry : Mod
         SleepInterceptor.Apply(helper, this.ModManifest.UniqueID, this.Monitor, () => this.Encounters.Create());
 
         helper.Events.GameLoop.UpdateTicked += (_, _) => (Game1.activeClickableMenu as EncounterMenu)?.AfterGameUpdate();
+        helper.Events.Display.RenderedStep += (_, e) =>
+        {
+            if (e.Step == StardewValley.Mods.RenderSteps.World_Sorted)
+                (Game1.activeClickableMenu as EncounterMenu)?.DuringWorldDraw(e.SpriteBatch);
+        };
+        this.KeepWorldImage();
         helper.Events.GameLoop.SaveLoaded += this.OnSaveLoaded;
         helper.Events.GameLoop.Saving += this.OnSaving;
         helper.Events.GameLoop.DayStarted += this.OnDayStarted;
@@ -37,6 +44,28 @@ internal sealed class ModEntry : Mod
             + "Usage: cat_summon <black|devil>\nUsage: cat_summon black <scratch|flee|stray>",
             this.OnSummonCommand
         );
+    }
+
+    /// <summary>At 100% zoom the game draws the world straight to the window, so there'd be no image of it to warp.</summary>
+    private void KeepWorldImage()
+    {
+        try
+        {
+            new Harmony(this.ModManifest.UniqueID).Patch(
+                AccessTools.Method(typeof(Game1), nameof(Game1.ShouldDrawOnBuffer)),
+                postfix: new HarmonyMethod(typeof(ModEntry), nameof(After_ShouldDrawOnBuffer))
+            );
+        }
+        catch (Exception ex)
+        {
+            this.Monitor.Log($"Couldn't patch the game's drawing, so the room won't warp at 100% zoom.\n{ex}", LogLevel.Warn);
+        }
+    }
+
+    private static void After_ShouldDrawOnBuffer(ref bool __result)
+    {
+        if (Game1.activeClickableMenu is EncounterMenu { NeedsWorldImage: true })
+            __result = true;
     }
 
     private void OnSaveLoaded(object? sender, SaveLoadedEventArgs e)

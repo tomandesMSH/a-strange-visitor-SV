@@ -9,6 +9,9 @@ internal sealed class ModConfig
     /// <summary>Whether to play the scene where you wake up and walk to the door. It can also be skipped with a click.</summary>
     public bool WakeUpScene { get; set; } = true;
 
+    /// <summary>How much the cutscene sways and warps like a fever dream, from 0 (not at all) to 2. Lower it if it makes you dizzy.</summary>
+    public double DreamStrength { get; set; } = 1;
+
     /// <summary>How likely each black cat outcome is, relative to the others.</summary>
     public int ScratchWeight { get; set; } = 35;
     public int FleeWeight { get; set; } = 35;

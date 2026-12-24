@@ -25,6 +25,17 @@ internal static class CatSprites
         return texture;
     }
 
+    public static Color GetEyeColor(CatKind kind)
+    {
+        return kind == CatKind.Devil ? new Color(255, 170, 40) : new Color(150, 230, 90);
+    }
+
+    /// <summary>Get the top pixel of the eyes in a front-facing frame.</summary>
+    public static int GetEyeRow(int frame)
+    {
+        return EyeRows[frame];
+    }
+
     public static Rectangle GetFrame(int frame)
     {
         return new Rectangle(frame % 4 * FrameSize, frame / 4 * FrameSize, FrameSize, FrameSize);
@@ -47,7 +58,7 @@ internal static class CatSprites
         }
 
         // the only things that give the devil cat away are its amber eyes and two small horns
-        Color eyes = kind == CatKind.Devil ? new Color(255, 170, 40) : new Color(150, 230, 90);
+        Color eyes = GetEyeColor(kind);
         Color horns = new(134, 112, 98);
         foreach ((int frame, int row) in EyeRows)
         {

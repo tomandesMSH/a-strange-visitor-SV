@@ -53,7 +53,7 @@ internal sealed class Encounters
             : this.CreateDevilCatPage();
 
         this.Monitor.Log($"Starting an encounter with the {kind} cat.", LogLevel.Trace);
-        return new EncounterMenu(kind.Value, page, this.Config.WakeUpScene, this.Monitor);
+        return new EncounterMenu(kind.Value, page, this.Config.WakeUpScene, (float)this.Config.DreamStrength, this.Monitor);
     }
 
     /// <summary>Get the boost for finding the stray cat today.</summary>

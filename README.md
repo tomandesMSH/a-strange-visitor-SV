@@ -1,11 +1,13 @@
 # a strange visitor
 
-A SMAPI mod for Stardew Valley 1.6.15. When you go to bed, the door opens and a cat walks in. Look closely, because there are two of them.
+A SMAPI mod for Stardew Valley 1.6.15. When you go to bed, someone knocks, and a cat is waiting at the door. Look closely, because there are two of them.
+
+**Contains a jump scare and a swaying, warping screen.** Both are in the nightly cutscene, which you can skip.
 
 - **The black cat** might scratch you, run away, or get lost. If it's lost, it hides somewhere in the valley the next day until 8 PM. Find it for a boost that lasts the rest of the day.
 - **The devil cat** offers deals: a boost for the whole next day, paid with part of the health or energy you wake up with. You can always refuse, and it never takes your maximum health or energy.
 
-No one visits if you pass out or sleep in a tent. Click or press Escape to skip ahead in a cutscene, or set `WakeUpScene` to `false` in `config.json` to go straight to the door.
+No one visits if you pass out or sleep in a tent. Click or press Escape to skip ahead in a cutscene, or set `WakeUpScene` to `false` in `config.json` to go straight to the door. If the swaying makes you dizzy, lower `DreamStrength` there (`0` turns it off).
 
 ## Install
 1. Install [SMAPI](https://smapi.io) if you don't have it yet.

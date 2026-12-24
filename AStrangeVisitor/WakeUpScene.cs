@@ -6,7 +6,7 @@ using StardewValley.Pathfinding;
 
 namespace AStrangeVisitor;
 
-/// <summary>Plays before the door opens: the player falls asleep, is woken by knocking, and walks to the door in the dark.</summary>
+/// <summary>Plays before the door opens: the player falls asleep, dreams of knocking, and walks to the door in the dark while still lying in bed.</summary>
 /// <remarks>
 /// This moves the real player around their real house. The game keeps updating the player and location behind a menu, so
 /// the player is posed again after each game update. They're back in the exact same spot in bed before the scene ends.
@@ -19,6 +19,9 @@ internal sealed class WakeUpScene : IDisposable
     private const double EyesOpenTime = 6700;
     private const double WalkTime = 7700;
     private const double StopLength = 1700;
+
+    /// <summary>How far along the player stops, and how little they move while the room stretches afterwards.</summary>
+    private const double StopAt = 0.55, StretchDistance = 0.08;
     private const double FadeOutLength = 1000;
     private const double SilenceLength = 700;
     private static readonly double[] Knocks = { 2500, 3150, 3800 };
@@ -37,6 +40,10 @@ internal sealed class WakeUpScene : IDisposable
     private readonly float PathLength;
     private readonly double WalkLength;
 
+    /// <summary>How long the room keeps the player from getting any closer to the door.</summary>
+    private readonly double StretchLength;
+    private readonly float Strength;
+
     // the state to restore
     private readonly Vector2 OldPosition;
     private readonly int OldDirection;
@@ -49,11 +56,14 @@ internal sealed class WakeUpScene : IDisposable
     private bool PlayedLastKnock;
     private bool IsRestored;
 
-    private double ArriveTime => WalkTime + this.WalkLength + StopLength;
+    private double ArriveTime => WalkTime + this.WalkLength + this.StretchLength + StopLength;
 
     public bool IsDone => this.Elapsed >= this.ArriveTime + FadeOutLength + SilenceLength;
 
-    private WakeUpScene(GameLocation location, List<Vector2> path)
+    /// <summary>How far through the stretched part of the walk the player is, rising from 0 to 1 and back.</summary>
+    private float Stretch => this.StretchLength == 0 ? 0 : (float)Math.Sin(Math.PI * Math.Clamp((this.GetWalkedTime() - this.WalkLength * StopAt) / this.StretchLength, 0, 1));
+
+    private WakeUpScene(GameLocation location, List<Vector2> path, float strength)
     {
         Farmer player = Game1.player;
         this.Location = location;
@@ -65,6 +75,9 @@ internal sealed class WakeUpScene : IDisposable
         float tiles = this.PathLength / Game1.tileSize;
         this.WalkLength = tiles / Math.Clamp(tiles / 8, 1.7f, 3.2f) * 1000;
 
+        this.Strength = strength;
+        this.StretchLength = strength > 0 ? 4500 : 0;
+
         this.OldPosition = player.Position;
         this.OldDirection = player.FacingDirection;
         this.OldTouchTile = location.lastTouchActionLocation;
@@ -72,7 +85,8 @@ internal sealed class WakeUpScene : IDisposable
     }
 
     /// <summary>Create the scene if the player is at home and can walk from the bed to the door.</summary>
-    public static WakeUpScene? TryCreate()
+    /// <param name="strength">How dreamlike it looks, or 0 for a normal room.</param>
+    public static WakeUpScene? TryCreate(float strength)
     {
         Farmer player = Game1.player;
         if (Game1.currentLocation is not FarmHouse house)
@@ -86,7 +100,7 @@ internal sealed class WakeUpScene : IDisposable
 
         List<Vector2> path = tiles.Select(p => p.ToVector2() * Game1.tileSize).ToList();
         path[0] = start;
-        return new WakeUpScene(house, path);
+        return new WakeUpScene(house, path, strength);
     }
 
     public void Update(double milliseconds)
@@ -96,14 +110,14 @@ internal sealed class WakeUpScene : IDisposable
         if (this.KnocksPlayed < Knocks.Length && this.Elapsed >= Knocks[this.KnocksPlayed])
         {
             this.KnocksPlayed++;
-            Game1.playSound("woodyHit");
+            Game1.playSound("woodyHit", this.GetPitch(this.KnocksPlayed * 0.25f)); // each one sounds further away
         }
 
         // halfway there, whatever is outside knocks once more
-        if (!this.PlayedLastKnock && this.Elapsed >= WalkTime + this.WalkLength * 0.55 + StopLength * 0.4)
+        if (!this.PlayedLastKnock && this.Elapsed >= WalkTime + this.WalkLength * StopAt + StopLength * 0.4)
         {
             this.PlayedLastKnock = true;
-            Game1.playSound("woodyHit");
+            Game1.playSound("woodyHit", this.GetPitch(1));
         }
 
         // otherwise stepping off the bed could trigger its question again
@@ -125,8 +139,8 @@ internal sealed class WakeUpScene : IDisposable
         player.UpdateItemStow();
 
         double walked = this.GetWalkedTime();
-        (Vector2 position, int direction) = this.GetPathPosition((float)(walked / this.WalkLength) * this.PathLength);
-        bool isWalking = this.Elapsed >= WalkTime && walked < this.WalkLength && !this.IsStopped();
+        (Vector2 position, int direction) = this.GetPathPosition((float)this.GetProgress(walked) * this.PathLength);
+        bool isWalking = this.Elapsed >= WalkTime && walked < this.WalkLength + this.StretchLength && !this.IsStopped();
 
         player.Position = position;
         player.faceDirection(this.Elapsed < WalkTime ? Game1.down : direction);
@@ -139,11 +153,33 @@ internal sealed class WakeUpScene : IDisposable
         {
             this.LastStep = step;
             if (step % 2 == 0)
-                Game1.playSound("woodyStep");
+                Game1.playSound("woodyStep", this.GetPitch(this.Stretch));
         }
 
         player.currentEyes = this.Elapsed < EyesOpenTime ? 1 : 0;
         player.blinkTimer = -4000;
+    }
+
+    /// <summary>Draw the player still asleep in bed after they got up. This must run while the game is drawing the world.</summary>
+    public void DrawSleeper(SpriteBatch b)
+    {
+        if (this.IsRestored || this.Strength <= 0 || this.Elapsed < WalkTime)
+            return;
+
+        Farmer player = Game1.player;
+        try
+        {
+            player.Position = this.Path[0];
+            player.faceDirection(Game1.down);
+            player.FarmerSprite.setCurrentSingleFrame(DownFrames[1]);
+            player.FarmerSprite.UpdateSourceRect();
+            player.currentEyes = 1;
+            player.draw(b);
+        }
+        finally
+        {
+            this.PosePlayer();
+        }
     }
 
     public void Draw(SpriteBatch b, int width, int height)
@@ -155,7 +191,10 @@ internal sealed class WakeUpScene : IDisposable
         float blackness = (float)Math.Clamp(black, 0, 1);
 
         if (blackness < 1 && this.Elapsed >= RoomTime)
+        {
+            this.DrawDream(b, width, height);
             this.DrawDarkness(b, width, height);
+        }
         b.Draw(Game1.staminaRect, new Rectangle(0, 0, width, height), Color.Black * blackness);
     }
 
@@ -176,7 +215,7 @@ internal sealed class WakeUpScene : IDisposable
 
     private bool IsStopped()
     {
-        double stop = WalkTime + this.WalkLength * 0.55;
+        double stop = WalkTime + this.WalkLength * StopAt;
         return this.Elapsed >= stop && this.Elapsed < stop + StopLength;
     }
 
@@ -184,10 +223,28 @@ internal sealed class WakeUpScene : IDisposable
     private double GetWalkedTime()
     {
         double time = this.Elapsed - WalkTime;
-        double stop = this.WalkLength * 0.55;
+        double stop = this.WalkLength * StopAt;
         if (time > stop)
             time = Math.Max(stop, time - StopLength);
-        return Math.Clamp(time, 0, this.WalkLength);
+        return Math.Clamp(time, 0, this.WalkLength + this.StretchLength);
+    }
+
+    /// <summary>Get how far along the path the player is, from 0 to 1.</summary>
+    private double GetProgress(double walked)
+    {
+        double stop = this.WalkLength * StopAt;
+        if (walked <= stop || this.StretchLength == 0)
+            return walked / this.WalkLength;
+
+        double stretched = StopAt + StretchDistance * Math.Min(1, (walked - stop) / this.StretchLength);
+        double rest = Math.Max(0, walked - stop - this.StretchLength) / (this.WalkLength - stop);
+        return stretched + (1 - StopAt - StretchDistance) * rest;
+    }
+
+    /// <summary>Get a sound pitch, where 1200 is normal and 0 is an octave lower.</summary>
+    private int GetPitch(float depth)
+    {
+        return (int)(1200 - 900 * depth * Math.Min(1, this.Strength));
     }
 
     private (Vector2 Position, int Direction) GetPathPosition(float distance)
@@ -211,13 +268,40 @@ internal sealed class WakeUpScene : IDisposable
         return (this.Path[^1], Game1.down);
     }
 
+    /// <summary>Draw a warped copy of the room over the real one.</summary>
+    private void DrawDream(SpriteBatch b, int width, int height)
+    {
+        // the finished image of the world, which the game only keeps if it isn't drawing straight to the window
+        RenderTarget2D? world = Game1.game1.screen;
+        if (this.Strength <= 0 || world == null || world.IsDisposed || Game1.game1.uiScreen == null || !Game1.game1.ShouldDrawOnBuffer())
+            return;
+
+        double seconds = this.Elapsed / 1000;
+        float stretch = this.Stretch;
+        float buildUp = (float)Math.Clamp((this.Elapsed - RoomTime) / (WalkTime + this.WalkLength * StopAt - RoomTime), 0, 1);
+        float strength = this.Strength * (0.4f + 0.6f * buildUp + 0.6f * stretch);
+
+        Rectangle area = new(0, 0, width, height);
+        Vector2 center = this.GetPlayerOnScreen() / new Vector2(width, height);
+        Vector2 zoom = new(1 + 0.03f * this.Strength * MathF.Sin((float)seconds * 0.8f), 1 + 0.6f * this.Strength * stretch);
+        float tilt = 0.035f * strength * MathF.Sin((float)seconds * 0.5f);
+
+        b.Draw(Game1.staminaRect, area, Color.Black);
+        Dream.Draw(b, world, area, seconds, strength, center, zoom, tilt, 1, SamplerState.LinearClamp);
+        Dream.Draw(b, world, area, seconds + 2.5, strength * 1.8f, center, zoom * 1.04f, -tilt, 0.3f * Math.Min(1, strength), SamplerState.LinearClamp); // double vision
+    }
+
+    private Vector2 GetPlayerOnScreen()
+    {
+        return Utility.ModifyCoordinatesForUIScale(Game1.GlobalToLocal(Game1.viewport, Game1.player.Position + new Vector2(32, -16)));
+    }
+
     /// <summary>Darken the room except for a small area around the player.</summary>
     private void DrawDarkness(SpriteBatch b, int width, int height)
     {
         Texture2D light = GetLightTexture();
-        Vector2 player = Game1.GlobalToLocal(Game1.viewport, Game1.player.Position + new Vector2(32, -16));
-        Vector2 center = Utility.ModifyCoordinatesForUIScale(player);
-        int size = LightSize * LightPixel;
+        Vector2 center = this.GetPlayerOnScreen();
+        int size = (int)(LightSize * LightPixel * (1 + 0.08 * Math.Min(1, this.Strength) * Math.Sin(this.Elapsed / 900))); // the light breathes
         Rectangle area = new((int)center.X - size / 2, (int)center.Y - size / 2, size, size);
         b.Draw(light, area, Color.White);
 
