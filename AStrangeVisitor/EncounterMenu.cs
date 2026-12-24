@@ -70,7 +70,10 @@ internal sealed class EncounterMenu : IClickableMenu
     public override void receiveLeftClick(int x, int y, bool playSound = true)
     {
         if (!this.IntroDone)
+        {
+            this.SkipIntro();
             return;
+        }
 
         int index = this.Buttons.FindIndex(p => p.containsPoint(x, y));
         if (index >= 0)
@@ -85,6 +88,12 @@ internal sealed class EncounterMenu : IClickableMenu
     public override void draw(SpriteBatch b)
     {
         this.DrawScene(b);
+    }
+
+    private void SkipIntro()
+    {
+        this.Elapsed = WalkEnd;
+        this.PlayedDoorSound = true;
     }
 
     private void Choose(int index)
