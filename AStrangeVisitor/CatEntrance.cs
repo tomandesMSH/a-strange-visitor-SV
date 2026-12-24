@@ -173,7 +173,7 @@ internal static class CatEntrance
     }
 
     /// <summary>The cat jumps at the player's face until there's nothing else to see.</summary>
-    private static void DrawLeap(SpriteBatch b, Texture2D cat, Rectangle room, float progress, Rectangle start, Color eyes)
+    public static void DrawLeap(SpriteBatch b, Texture2D cat, Rectangle room, float progress, Rectangle start, Color eyes)
     {
         const int frame = 0;
         float close = progress * progress * progress;
@@ -193,7 +193,7 @@ internal static class CatEntrance
     /// <summary>Draw only a cat's glowing eyes.</summary>
     /// <param name="area">Where the full sprite would be.</param>
     /// <param name="open">How open the eyes are, from 0 to 1.</param>
-    private static void DrawEyes(SpriteBatch b, Rectangle area, int frame, Color color, float visible, float open = 1, bool flipped = false)
+    public static void DrawEyes(SpriteBatch b, Rectangle area, int frame, Color color, float visible, float open = 1, bool flipped = false)
     {
         if (visible <= 0)
             return;
