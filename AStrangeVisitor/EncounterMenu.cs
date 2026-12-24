@@ -6,6 +6,14 @@ using StardewValley.Menus;
 
 namespace AStrangeVisitor;
 
+/// <summary>A button in an encounter.</summary>
+/// <param name="Label">The button text.</param>
+/// <param name="OnChosen">Applies the choice, and returns the next page or <c>null</c> to end the encounter.</param>
+internal sealed record EncounterChoice(string Label, Func<EncounterPage?> OnChosen);
+
+/// <summary>What the cat says, and how the player can respond.</summary>
+internal sealed record EncounterPage(string Text, params EncounterChoice[] Choices);
+
 /// <summary>The full-screen encounter: the room goes dark, a door opens, and a cat walks in.</summary>
 /// <remarks>The game pauses time while a menu is open in singleplayer.</remarks>
 internal sealed class EncounterMenu : IClickableMenu
@@ -16,20 +24,30 @@ internal sealed class EncounterMenu : IClickableMenu
     private const double TitleStart = 1300;
     private const double WalkEnd = 2700;
 
+    private const int ButtonHeight = 52;
+    private const int Padding = 28;
+
     private readonly CatKind Kind;
     private readonly Texture2D Cat;
 
+    private EncounterPage Page;
+    private string WrappedText = "";
+    private Rectangle Box;
     private double Elapsed;
     private bool PlayedDoorSound;
     private bool PlayedCatSound;
 
+    private List<ClickableComponent> Buttons = new();
+
     private bool IntroDone => this.Elapsed >= WalkEnd;
 
-    public EncounterMenu(CatKind kind)
+    public EncounterMenu(CatKind kind, EncounterPage page)
         : base(0, 0, Game1.uiViewport.Width, Game1.uiViewport.Height)
     {
         this.Kind = kind;
+        this.Page = page;
         this.Cat = CatSprites.Get(kind);
+        this.LayOut();
     }
 
     public override void update(GameTime time)
@@ -51,13 +69,57 @@ internal sealed class EncounterMenu : IClickableMenu
 
     public override void receiveLeftClick(int x, int y, bool playSound = true)
     {
-        if (this.IntroDone)
-            this.exitThisMenu(playSound: false);
+        if (!this.IntroDone)
+            return;
+
+        int index = this.Buttons.FindIndex(p => p.containsPoint(x, y));
+        if (index >= 0)
+            this.Choose(index);
+    }
+
+    public override void gameWindowSizeChanged(Rectangle oldBounds, Rectangle newBounds)
+    {
+        this.LayOut();
     }
 
     public override void draw(SpriteBatch b)
     {
         this.DrawScene(b);
+    }
+
+    private void Choose(int index)
+    {
+        Game1.playSound("smallSelect");
+
+        EncounterPage? next = this.Page.Choices[index].OnChosen();
+        if (next == null)
+        {
+            this.exitThisMenu(playSound: false);
+            return;
+        }
+
+        this.Page = next;
+        this.LayOut();
+    }
+
+    private void LayOut()
+    {
+        this.initialize(0, 0, Game1.uiViewport.Width, Game1.uiViewport.Height);
+
+        SpriteFont font = Game1.smallFont;
+        int boxWidth = Math.Min(900, this.width - 64);
+        this.WrappedText = Game1.parseText(this.Page.Text, font, boxWidth - Padding * 2);
+        int textHeight = (int)font.MeasureString(this.WrappedText).Y;
+        int boxHeight = Padding * 2 + textHeight + 12 + this.Page.Choices.Length * ButtonHeight;
+        int boxY = Math.Min((int)(this.height * 0.66f), this.height - boxHeight - 16);
+        this.Box = new Rectangle((this.width - boxWidth) / 2, Math.Max(8, boxY), boxWidth, boxHeight);
+
+        this.Buttons = this.Page.Choices
+            .Select((choice, i) => new ClickableComponent(
+                new Rectangle(this.Box.X + Padding, this.Box.Y + Padding + textHeight + 12 + i * ButtonHeight, boxWidth - Padding * 2, ButtonHeight - 4),
+                choice.Label
+            ))
+            .ToList();
     }
 
     private void DrawScene(SpriteBatch b)
@@ -102,7 +164,23 @@ internal sealed class EncounterMenu : IClickableMenu
             SpriteText.drawStringWithScrollCenteredAt(b, title, this.width / 2, (int)(this.height * 0.05f));
         }
 
+        if (this.IntroDone)
+            this.DrawPage(b);
+
         this.drawMouse(b);
+    }
+
+    private void DrawPage(SpriteBatch b)
+    {
+        SpriteFont font = Game1.smallFont;
+        drawTextureBox(b, this.Box.X, this.Box.Y, this.Box.Width, this.Box.Height, Color.White);
+        Utility.drawTextWithShadow(b, this.WrappedText, font, new Vector2(this.Box.X + Padding, this.Box.Y + Padding), Game1.textColor);
+
+        foreach (ClickableComponent button in this.Buttons)
+        {
+            int textY = button.bounds.Y + (button.bounds.Height - font.LineSpacing) / 2;
+            Utility.drawTextWithShadow(b, "> " + button.name, font, new Vector2(button.bounds.X + 12, textY), Game1.textColor);
+        }
     }
 
     private static void Fill(SpriteBatch b, Rectangle area, Color color)
