@@ -5,7 +5,7 @@ using StardewValley.Menus;
 
 namespace AStrangeVisitor;
 
-/// <summary>The full-screen encounter: the room goes dark, a door opens, and something is out there.</summary>
+/// <summary>The full-screen encounter: the room goes dark, a door opens, and a cat walks in.</summary>
 /// <remarks>The game pauses time while a menu is open in singleplayer.</remarks>
 internal sealed class EncounterMenu : IClickableMenu
 {
@@ -15,9 +15,11 @@ internal sealed class EncounterMenu : IClickableMenu
     private const double WalkEnd = 2700;
 
     private readonly CatKind Kind;
+    private readonly Texture2D Cat;
 
     private double Elapsed;
     private bool PlayedDoorSound;
+    private bool PlayedCatSound;
 
     private bool IntroDone => this.Elapsed >= WalkEnd;
 
@@ -25,6 +27,7 @@ internal sealed class EncounterMenu : IClickableMenu
         : base(0, 0, Game1.uiViewport.Width, Game1.uiViewport.Height)
     {
         this.Kind = kind;
+        this.Cat = CatSprites.Get(kind);
     }
 
     public override void update(GameTime time)
@@ -36,6 +39,11 @@ internal sealed class EncounterMenu : IClickableMenu
         {
             this.PlayedDoorSound = true;
             Game1.playSound("doorCreak");
+        }
+        if (!this.PlayedCatSound && this.Elapsed >= DoorEnd)
+        {
+            this.PlayedCatSound = true;
+            Game1.playSound("cat");
         }
     }
 
@@ -72,6 +80,18 @@ internal sealed class EncounterMenu : IClickableMenu
         Color wood = new Color(70, 42, 28) * fade;
         Fill(b, new Rectangle(door.X, door.Y, panel, door.Height), wood);
         Fill(b, new Rectangle(door.Right - panel, door.Y, panel, door.Height), wood);
+
+        // cat walks out of the doorway toward the player
+        if (this.Elapsed >= DoorEnd)
+        {
+            float walk = (float)Math.Clamp((this.Elapsed - DoorEnd) / (WalkEnd - DoorEnd), 0, 1);
+            int size = (int)MathHelper.Lerp(doorHeight * 0.4f, doorHeight * 0.8f, walk);
+            int feet = (int)MathHelper.Lerp(door.Bottom, door.Bottom + this.height * 0.07f, walk);
+            int spriteFrame = !this.IntroDone
+                ? (int)(this.Elapsed / 130) % 4
+                : CatSprites.SitFrame;
+            b.Draw(this.Cat, new Rectangle((this.width - size) / 2, feet - size, size, size), CatSprites.GetFrame(spriteFrame), Color.White);
+        }
 
         this.drawMouse(b);
     }
