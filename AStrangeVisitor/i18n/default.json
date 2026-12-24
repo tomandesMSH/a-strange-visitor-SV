@@ -14,6 +14,13 @@
   "devil.accepted": "\"Sleep well.\" It leaves without looking back.",
   "devil.refused": "\"Another night, then.\" It leaves without looking back.",
 
+  "hunt.title": "The cat is waiting: {{time}}",
+  "hunt.complete": "That's everything. Go back to bed.",
+  "hunt.over": "The heartbeat stops. The cat isn't waiting anymore.",
+  "hunt.question": "You don't have everything the cat asked for.",
+  "hunt.give-up": "Give up and sleep",
+  "hunt.keep-looking": "Keep looking",
+
   "boost.name": "A strange visitor",
   "boost.source": "the cat",
   "boost.speed": "speed",
