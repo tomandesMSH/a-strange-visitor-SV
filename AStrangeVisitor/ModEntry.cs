@@ -16,6 +16,11 @@ internal sealed class ModEntry : Mod
 
         SleepInterceptor.Apply(helper, this.ModManifest.UniqueID, this.Monitor, () => this.CreateEncounter(this.PickVisitor()));
 
+        helper.Events.GameLoop.SaveLoaded += (_, _) =>
+        {
+            if (Context.IsMultiplayer)
+                this.Monitor.Log("This mod only supports singleplayer, so it's disabled for this multiplayer save.", LogLevel.Warn);
+        };
         helper.ConsoleCommands.Add("cat_summon", "Starts an encounter right away, without sleeping.\n\nUsage: cat_summon <black|devil>", this.OnSummonCommand);
     }
 
@@ -39,8 +44,8 @@ internal sealed class ModEntry : Mod
     {
         if (args.Length != 1 || !Enum.TryParse(args[0], ignoreCase: true, out CatKind kind) || !Enum.IsDefined(kind))
             this.Monitor.Log("Usage: cat_summon <black|devil>", LogLevel.Error);
-        else if (!Context.IsPlayerFree)
-            this.Monitor.Log("Load a save and close any menus first.", LogLevel.Error);
+        else if (!Context.IsPlayerFree || Context.IsMultiplayer)
+            this.Monitor.Log("Load a singleplayer save and close any menus first.", LogLevel.Error);
         else
             Game1.activeClickableMenu = this.CreateEncounter(kind);
     }

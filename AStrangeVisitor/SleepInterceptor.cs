@@ -74,7 +74,7 @@ internal sealed class SleepInterceptor
             return false;
         if (this.CurrentPhase != Phase.Idle)
             return true; // already on it
-        if (this.HadEncounterToday || !Context.IsWorldReady)
+        if (this.HadEncounterToday || !Context.IsWorldReady || Context.IsMultiplayer)
             return false;
         if (Game1.player.sleptInTemporaryBed.Value)
             return false; // a tent has no door
