@@ -1,4 +1,5 @@
 using StardewModdingAPI;
+using StardewValley;
 
 namespace AStrangeVisitor;
 
@@ -9,5 +10,25 @@ internal sealed class ModEntry : Mod
     public override void Entry(IModHelper helper)
     {
         this.Config = helper.ReadConfig<ModConfig>();
+
+        helper.ConsoleCommands.Add("cat_summon", "Starts an encounter right away, without sleeping.\n\nUsage: cat_summon <black|devil>", this.OnSummonCommand);
+    }
+
+    private EncounterMenu CreateEncounter(CatKind kind)
+    {
+        string text = this.Helper.Translation.Get(kind == CatKind.Black ? "encounter.black.text" : "encounter.devil.text");
+        EncounterPage page = new(text, new EncounterChoice(this.Helper.Translation.Get("encounter.sleep"), () => null));
+        this.Monitor.Log($"Starting an encounter with the {kind} cat.", LogLevel.Trace);
+        return new EncounterMenu(kind, page, this.Monitor);
+    }
+
+    private void OnSummonCommand(string command, string[] args)
+    {
+        if (args.Length != 1 || !Enum.TryParse(args[0], ignoreCase: true, out CatKind kind) || !Enum.IsDefined(kind))
+            this.Monitor.Log("Usage: cat_summon <black|devil>", LogLevel.Error);
+        else if (!Context.IsPlayerFree)
+            this.Monitor.Log("Load a save and close any menus first.", LogLevel.Error);
+        else
+            Game1.activeClickableMenu = this.CreateEncounter(kind);
     }
 }
