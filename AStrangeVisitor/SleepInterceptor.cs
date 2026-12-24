@@ -52,6 +52,7 @@ internal sealed class SleepInterceptor
 
         helper.Events.GameLoop.UpdateTicked += Instance.OnUpdateTicked;
         helper.Events.GameLoop.DayStarted += (_, _) => Instance.Reset();
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) => Instance.Reset();
     }
 
     /// <summary>Harmony prefix for <c>GameLocation.startSleep</c>.</summary>
@@ -80,6 +81,13 @@ internal sealed class SleepInterceptor
     {
         if (this.CurrentPhase == Phase.Idle)
             return;
+
+        // the day is ending some other way
+        if (!Context.IsWorldReady || Game1.newDay)
+        {
+            this.CurrentPhase = Phase.Idle;
+            return;
+        }
 
         // wait for the question box or the encounter to close, no matter what closes it
         if (Game1.activeClickableMenu != null)
