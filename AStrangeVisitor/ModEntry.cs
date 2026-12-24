@@ -14,6 +14,8 @@ internal sealed class ModEntry : Mod
     {
         this.Config = helper.ReadConfig<ModConfig>();
 
+        SleepInterceptor.Apply(helper, this.ModManifest.UniqueID, this.Monitor, () => this.CreateEncounter(this.PickVisitor()));
+
         helper.ConsoleCommands.Add("cat_summon", "Starts an encounter right away, without sleeping.\n\nUsage: cat_summon <black|devil>", this.OnSummonCommand);
     }
 
