@@ -10,7 +10,7 @@ namespace AStrangeVisitor;
 /// <summary>Holds back the player's sleep until the nightly encounter is over.</summary>
 /// <remarks>
 /// Confirming sleep always ends up in the private <c>GameLocation.startSleep</c>, and passing out never does, so that's
-/// the only method patched.
+/// the only method patched. Anything unexpected falls back to letting the player sleep.
 /// </remarks>
 internal sealed class SleepInterceptor
 {
@@ -46,7 +46,13 @@ internal sealed class SleepInterceptor
     /// <param name="createEncounter">Creates the menu for tonight's encounter.</param>
     public static void Apply(IModHelper helper, string modId, IMonitor monitor, Func<IClickableMenu> createEncounter)
     {
-        MethodInfo startSleep = AccessTools.Method(typeof(GameLocation), "startSleep", Type.EmptyTypes);
+        MethodInfo? startSleep = AccessTools.Method(typeof(GameLocation), "startSleep", Type.EmptyTypes);
+        if (startSleep == null)
+        {
+            monitor.Log("Can't find the game's sleep method, so cats won't visit. This mod probably needs an update for your game version.", LogLevel.Error);
+            return;
+        }
+
         Instance = new SleepInterceptor(startSleep, createEncounter, monitor);
         new Harmony(modId).Patch(startSleep, prefix: new HarmonyMethod(typeof(SleepInterceptor), nameof(Before_StartSleep)));
 
@@ -97,9 +103,16 @@ internal sealed class SleepInterceptor
 
         if (this.CurrentPhase == Phase.WaitingForMenu)
         {
-            Game1.activeClickableMenu = this.CreateEncounter();
-            this.CurrentPhase = Phase.InEncounter;
-            return;
+            try
+            {
+                Game1.activeClickableMenu = this.CreateEncounter();
+                this.CurrentPhase = Phase.InEncounter;
+                return;
+            }
+            catch (Exception ex)
+            {
+                this.Monitor.Log($"Couldn't start the encounter, so you'll just fall asleep.\n{ex}", LogLevel.Error);
+            }
         }
 
         this.Sleep();
@@ -113,6 +126,10 @@ internal sealed class SleepInterceptor
         {
             this.StartSleep.Invoke(this.SleepLocation ?? Game1.currentLocation, null);
             this.Monitor.Log("The encounter is over, falling asleep.", LogLevel.Trace);
+        }
+        catch (Exception ex)
+        {
+            this.Monitor.Log($"Couldn't fall asleep after the encounter. Going to bed again will work normally.\n{ex}", LogLevel.Error);
         }
         finally
         {
