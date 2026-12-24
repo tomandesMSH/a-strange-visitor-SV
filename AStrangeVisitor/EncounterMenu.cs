@@ -27,6 +27,7 @@ internal sealed class EncounterMenu : IClickableMenu
 
     private const int ButtonHeight = 52;
     private const int Padding = 28;
+    private const int FirstButtonId = 1000;
 
     private readonly CatKind Kind;
     private readonly Texture2D Cat;
@@ -38,7 +39,8 @@ internal sealed class EncounterMenu : IClickableMenu
     private bool PlayedDoorSound;
     private bool PlayedCatSound;
 
-    private List<ClickableComponent> Buttons = new();
+    /// <summary>The visible buttons. This must be a public field so the game finds it for controller navigation.</summary>
+    public List<ClickableComponent> Buttons = new();
 
     private bool IntroDone => this.Elapsed >= WalkEnd;
 
@@ -54,6 +56,7 @@ internal sealed class EncounterMenu : IClickableMenu
     public override void update(GameTime time)
     {
         base.update(time);
+        bool wasDone = this.IntroDone;
         this.Elapsed += time.ElapsedGameTime.TotalMilliseconds;
 
         if (!this.PlayedDoorSound && this.Elapsed >= DoorStart)
@@ -66,6 +69,8 @@ internal sealed class EncounterMenu : IClickableMenu
             this.PlayedCatSound = true;
             Game1.playSound("cat");
         }
+        if (!wasDone && this.IntroDone)
+            this.ResetSnap();
     }
 
     public override void receiveLeftClick(int x, int y, bool playSound = true)
@@ -97,6 +102,12 @@ internal sealed class EncounterMenu : IClickableMenu
         return false;
     }
 
+    public override void snapToDefaultClickableComponent()
+    {
+        this.currentlySnappedComponent = this.getComponentWithID(FirstButtonId);
+        this.snapCursorToCurrentSnappedComponent();
+    }
+
     public override void gameWindowSizeChanged(Rectangle oldBounds, Rectangle newBounds)
     {
         this.LayOut();
@@ -111,6 +122,7 @@ internal sealed class EncounterMenu : IClickableMenu
     {
         this.Elapsed = WalkEnd;
         this.PlayedDoorSound = true;
+        this.ResetSnap();
     }
 
     private void Choose(int index)
@@ -126,6 +138,7 @@ internal sealed class EncounterMenu : IClickableMenu
 
         this.Page = next;
         this.LayOut();
+        this.ResetSnap();
     }
 
     private void LayOut()
@@ -144,8 +157,21 @@ internal sealed class EncounterMenu : IClickableMenu
             .Select((choice, i) => new ClickableComponent(
                 new Rectangle(this.Box.X + Padding, this.Box.Y + Padding + textHeight + 12 + i * ButtonHeight, boxWidth - Padding * 2, ButtonHeight - 4),
                 choice.Label
-            ))
+            )
+            {
+                myID = FirstButtonId + i,
+                upNeighborID = i > 0 ? FirstButtonId + i - 1 : -1,
+                downNeighborID = i < this.Page.Choices.Length - 1 ? FirstButtonId + i + 1 : -1
+            })
             .ToList();
+    }
+
+    private void ResetSnap()
+    {
+        if (!Game1.options.SnappyMenus)
+            return;
+        this.populateClickableComponentList();
+        this.snapToDefaultClickableComponent();
     }
 
     private void DrawScene(SpriteBatch b)
