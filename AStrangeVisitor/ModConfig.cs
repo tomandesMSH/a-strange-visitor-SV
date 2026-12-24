@@ -23,6 +23,15 @@ internal sealed class ModConfig
     /// <summary>The health lost to a scratch, taken in the morning because sleeping would heal it.</summary>
     public int ScratchDamage { get; set; } = 10;
 
+    /// <summary>The chance (0 to 1) that the devil cat offers a cheat code instead of deals.</summary>
+    public double CodeChance { get; set; } = 0.6;
+
+    /// <summary>How long you have to gather a code, in real seconds.</summary>
+    public int CodeSeconds { get; set; } = 180;
+
+    /// <summary>Multiplies the amounts in a code.</summary>
+    public double CodeDifficulty { get; set; } = 1;
+
     /// <summary>How many deals the devil cat offers.</summary>
     public int DealCount { get; set; } = 3;
 
