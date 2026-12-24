@@ -5,6 +5,9 @@ namespace AStrangeVisitor;
 
 internal sealed class ModEntry : Mod
 {
+    /// <summary>Keeps the choice of visitor independent from other random rolls made for the same day.</summary>
+    private const int VisitorSeed = 72101;
+
     private ModConfig Config = null!; // set in Entry
 
     public override void Entry(IModHelper helper)
@@ -12,6 +15,14 @@ internal sealed class ModEntry : Mod
         this.Config = helper.ReadConfig<ModConfig>();
 
         helper.ConsoleCommands.Add("cat_summon", "Starts an encounter right away, without sleeping.\n\nUsage: cat_summon <black|devil>", this.OnSummonCommand);
+    }
+
+    /// <summary>Choose tonight's visitor. It only depends on the save and day, so reloading doesn't change it.</summary>
+    private CatKind PickVisitor()
+    {
+        return Utility.CreateDaySaveRandom(VisitorSeed).NextDouble() < this.Config.BlackCatChance
+            ? CatKind.Black
+            : CatKind.Devil;
     }
 
     private EncounterMenu CreateEncounter(CatKind kind)
