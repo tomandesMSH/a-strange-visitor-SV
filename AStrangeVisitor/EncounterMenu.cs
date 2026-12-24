@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using StardewValley;
+using StardewValley.BellsAndWhistles;
 using StardewValley.Menus;
 
 namespace AStrangeVisitor;
@@ -12,6 +13,7 @@ internal sealed class EncounterMenu : IClickableMenu
     // timeline in milliseconds
     private const double DoorStart = 600;
     private const double DoorEnd = 1500;
+    private const double TitleStart = 1300;
     private const double WalkEnd = 2700;
 
     private readonly CatKind Kind;
@@ -91,6 +93,13 @@ internal sealed class EncounterMenu : IClickableMenu
                 ? (int)(this.Elapsed / 130) % 4
                 : CatSprites.SitFrame;
             b.Draw(this.Cat, new Rectangle((this.width - size) / 2, feet - size, size, size), CatSprites.GetFrame(spriteFrame), Color.White);
+        }
+
+        // title
+        if (this.Elapsed >= TitleStart)
+        {
+            string title = this.Kind == CatKind.Devil ? "Meeting a Devil Cat" : "Meeting a Black Cat";
+            SpriteText.drawStringWithScrollCenteredAt(b, title, this.width / 2, (int)(this.height * 0.05f));
         }
 
         this.drawMouse(b);
