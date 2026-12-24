@@ -5,4 +5,36 @@ internal sealed class ModConfig
 {
     /// <summary>The chance (0 to 1) that the nightly visitor is the black cat; otherwise it's the devil cat.</summary>
     public double BlackCatChance { get; set; } = 0.5;
+
+    /// <summary>Whether to play the scene where you wake up and walk to the door. It can also be skipped with a click.</summary>
+    public bool WakeUpScene { get; set; } = true;
+
+    /// <summary>How likely each black cat outcome is, relative to the others.</summary>
+    public int ScratchWeight { get; set; } = 35;
+    public int FleeWeight { get; set; } = 35;
+    public int StrayWeight { get; set; } = 30;
+
+    /// <summary>The health lost to a scratch, taken in the morning because sleeping would heal it.</summary>
+    public int ScratchDamage { get; set; } = 10;
+
+    /// <summary>How many deals the devil cat offers.</summary>
+    public int DealCount { get; set; } = 3;
+
+    /// <summary>The price of each deal, as a percentage of the health or energy you wake up with.</summary>
+    public Dictionary<string, int> DealPrices { get; set; } = new()
+    {
+        ["speed"] = 30,
+        ["luck"] = 25,
+        ["attack"] = 30,
+        ["defense"] = 20,
+        ["skill"] = 25,
+        ["magnet"] = 15
+    };
+
+    /// <summary>The least health and energy a price or scratch can leave you with, as a percentage of your maximum.</summary>
+    public int MinHealthPercent { get; set; } = 25;
+    public int MinEnergyPercent { get; set; } = 30;
+
+    /// <summary>Multiplies the strength of every boost.</summary>
+    public double BoostStrength { get; set; } = 1;
 }

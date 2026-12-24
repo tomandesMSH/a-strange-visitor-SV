@@ -1,9 +1,11 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using SkiaSharp;
 using StardewModdingAPI;
 using StardewValley;
 using StardewValley.BellsAndWhistles;
+using StardewValley.GameData;
 using StardewValley.Menus;
 
 namespace AStrangeVisitor;
@@ -14,19 +16,27 @@ namespace AStrangeVisitor;
 internal sealed record EncounterChoice(string Label, Func<EncounterPage?> OnChosen);
 
 /// <summary>What the cat says, and how the player can respond. The last choice is the one used for Escape / B, so it should be the safe one.</summary>
-internal sealed record EncounterPage(string Text, params EncounterChoice[] Choices);
+internal sealed record EncounterPage(string Text, params EncounterChoice[] Choices)
+{
+    /// <summary>Whether the cat walks back out when this page is shown.</summary>
+    public bool CatLeaves { get; init; }
+}
 
-/// <summary>The full-screen encounter: the room goes dark, a door opens, and a cat walks in.</summary>
+/// <summary>The full-screen encounter: the room goes dark, a prerendered door swings open, and a cat walks in. At home, that starts with <see cref="WakeUpScene"/>.</summary>
 /// <remarks>The game pauses time while a menu is open in singleplayer.</remarks>
-internal sealed class EncounterMenu : IClickableMenu
+internal sealed class EncounterMenu : IClickableMenu, IDisposable
 {
     // timeline in milliseconds
-    private const double DoorStart = 600;
-    private const double DoorEnd = 1500;
-    private const double TitleStart = 1300;
-    private const double WalkEnd = 2700;
+    private const double DoorStart = 1100;
+    private const double DoorFrameTime = 100;
+    private const double CreakStart = DoorStart + 650;
+    private const double WalkStart = DoorStart + 2700;
+    private const double WalkEnd = WalkStart + 1900;
+    private const double LeaveTime = 1700;
 
-    private const int ButtonHeight = 52;
+    /// <summary>The music layer for the encounter. It hides whatever is playing below it, which resumes when the layer is removed.</summary>
+    private const MusicContext MusicLayer = MusicContext.MiniGame;
+
     private const int Padding = 28;
     private const int FirstButtonId = 1000;
 
@@ -34,27 +44,68 @@ internal sealed class EncounterMenu : IClickableMenu
     private readonly IMonitor Monitor;
     private readonly Texture2D Cat;
 
+    /// <summary>The encoded door frames. Only the current one is decoded.</summary>
+    private readonly byte[][] DoorFrames;
+    private Texture2D? DoorTexture;
+    private int DoorTextureIndex = -1;
+
+    private readonly bool OldDisplayHud;
+
+    /// <summary>The scene before the door, until it's done.</summary>
+    private WakeUpScene? WakeUp;
+    private readonly bool StartsBlack;
+
     private EncounterPage Page;
     private string WrappedText = "";
     private Rectangle Box;
     private double Elapsed;
-    private bool PlayedDoorSound;
+    private double? LeaveStart;
+    private string? Music;
+    private bool PlayedLatchSound;
+    private bool PlayedCreakSound;
     private bool PlayedCatSound;
     private bool Failed;
 
     /// <summary>The visible buttons. This must be a public field so the game finds it for controller navigation.</summary>
     public List<ClickableComponent> Buttons = new();
 
+    /// <summary>The folder containing the door frames.</summary>
+    public static string DoorFolder { get; set; } = "";
+
     private bool IntroDone => this.Elapsed >= WalkEnd;
 
-    public EncounterMenu(CatKind kind, EncounterPage page, IMonitor monitor)
+    public EncounterMenu(CatKind kind, EncounterPage page, bool playWakeUp, IMonitor monitor)
         : base(0, 0, Game1.uiViewport.Width, Game1.uiViewport.Height)
     {
         this.Kind = kind;
         this.Page = page;
         this.Monitor = monitor;
         this.Cat = CatSprites.Get(kind);
+        this.DoorFrames = Directory.GetFiles(DoorFolder, "*.png").OrderBy(p => p, StringComparer.Ordinal).Select(File.ReadAllBytes).ToArray();
+        if (this.DoorFrames.Length == 0)
+            throw new InvalidOperationException($"There are no door images in '{DoorFolder}'. Try reinstalling the mod.");
         this.LayOut();
+
+        this.OldDisplayHud = Game1.displayHUD;
+        if (playWakeUp)
+        {
+            try
+            {
+                this.WakeUp = WakeUpScene.TryCreate();
+            }
+            catch (Exception ex)
+            {
+                this.Monitor.Log($"Couldn't prepare the wake-up scene, so it was skipped.\n{ex}", LogLevel.Warn);
+            }
+        }
+        this.StartsBlack = this.WakeUp != null;
+        this.Monitor.Log(this.WakeUp != null ? "Playing the wake-up scene." : "Skipping the wake-up scene: it's disabled, or there's no path from the bed to the door.", LogLevel.Trace);
+    }
+
+    /// <summary>Called after the game has updated the world behind the menu.</summary>
+    public void AfterGameUpdate()
+    {
+        this.RunWakeUp(scene => scene.PosePlayer());
     }
 
     public override void update(GameTime time)
@@ -66,15 +117,33 @@ internal sealed class EncounterMenu : IClickableMenu
             return;
         }
 
+        Game1.displayHUD = false;
+        if (this.WakeUp != null)
+        {
+            this.SetMusic("none");
+            this.RunWakeUp(scene => scene.Update(time.ElapsedGameTime.TotalMilliseconds));
+            if (this.WakeUp?.IsDone == true)
+                this.EndWakeUp();
+            return;
+        }
+
         bool wasDone = this.IntroDone;
         this.Elapsed += time.ElapsedGameTime.TotalMilliseconds;
 
-        if (!this.PlayedDoorSound && this.Elapsed >= DoorStart)
+        // silence while the door is closed, then a low cave drone from the hall
+        this.SetMusic(this.Elapsed < CreakStart ? "none" : "Upper_Ambient");
+
+        if (!this.PlayedLatchSound && this.Elapsed >= DoorStart)
         {
-            this.PlayedDoorSound = true;
+            this.PlayedLatchSound = true;
+            Game1.playSound("doorOpen");
+        }
+        if (!this.PlayedCreakSound && this.Elapsed >= CreakStart)
+        {
+            this.PlayedCreakSound = true;
             Game1.playSound("doorCreak");
         }
-        if (!this.PlayedCatSound && this.Elapsed >= DoorEnd)
+        if (!this.PlayedCatSound && this.Elapsed >= WalkEnd - 300)
         {
             this.PlayedCatSound = true;
             Game1.playSound("cat");
@@ -140,10 +209,64 @@ internal sealed class EncounterMenu : IClickableMenu
         }
     }
 
+    /// <summary>Called by the game when the menu closes.</summary>
+    public void Dispose()
+    {
+        this.EndWakeUp();
+        Game1.displayHUD = this.OldDisplayHud;
+        Game1.stopMusicTrack(MusicLayer);
+        this.DoorTexture?.Dispose();
+        this.DoorTexture = null;
+        this.DoorTextureIndex = -1;
+    }
+
+    private void SetMusic(string track)
+    {
+        if (this.Music == track)
+            return;
+
+        // the game remembers every track the player has heard, but an encounter shouldn't leave anything in the save
+        bool wasHeard = Game1.player.songsHeard.Contains(track);
+        Game1.changeMusicTrack(track, track_interruptable: false, MusicLayer);
+        if (!wasHeard)
+            Game1.player.songsHeard.Remove(track);
+        this.Music = track;
+    }
+
+    /// <summary>Do something with the wake-up scene, or skip to the door if it fails.</summary>
+    private void RunWakeUp(Action<WakeUpScene> action)
+    {
+        if (this.WakeUp == null)
+            return;
+
+        try
+        {
+            action(this.WakeUp);
+        }
+        catch (Exception ex)
+        {
+            this.Monitor.Log($"The wake-up scene failed, so it was skipped.\n{ex}", LogLevel.Error);
+            this.EndWakeUp();
+        }
+    }
+
+    private void EndWakeUp()
+    {
+        this.WakeUp?.Dispose();
+        this.WakeUp = null;
+    }
+
+    /// <summary>Skip to the door, or past the door if it's already showing.</summary>
     private void SkipIntro()
     {
+        if (this.WakeUp != null)
+        {
+            this.EndWakeUp();
+            return;
+        }
+
         this.Elapsed = WalkEnd;
-        this.PlayedDoorSound = true;
+        this.PlayedLatchSound = this.PlayedCreakSound = true;
         this.ResetSnap();
     }
 
@@ -168,6 +291,8 @@ internal sealed class EncounterMenu : IClickableMenu
         }
 
         this.Page = next;
+        if (next.CatLeaves)
+            this.LeaveStart ??= this.Elapsed;
         this.LayOut();
         this.ResetSnap();
     }
@@ -176,25 +301,31 @@ internal sealed class EncounterMenu : IClickableMenu
     {
         this.initialize(0, 0, Game1.uiViewport.Width, Game1.uiViewport.Height);
 
+        // the panel sits on the wall to the right of the door
         SpriteFont font = Game1.smallFont;
-        int boxWidth = Math.Min(900, this.width - 64);
-        this.WrappedText = Game1.parseText(this.Page.Text, font, boxWidth - Padding * 2);
-        int textHeight = (int)font.MeasureString(this.WrappedText).Y;
-        int boxHeight = Padding * 2 + textHeight + 12 + this.Page.Choices.Length * ButtonHeight;
-        int boxY = Math.Min((int)(this.height * 0.66f), this.height - boxHeight - 16);
-        this.Box = new Rectangle((this.width - boxWidth) / 2, Math.Max(8, boxY), boxWidth, boxHeight);
+        int boxWidth = Math.Clamp((int)(this.width * 0.33f), 400, 620);
+        int textWidth = boxWidth - Padding * 2;
+        this.WrappedText = Game1.parseText(this.Page.Text, font, textWidth);
+        int buttonOffset = Padding + (int)font.MeasureString(this.WrappedText).Y + 20;
 
-        this.Buttons = this.Page.Choices
-            .Select((choice, i) => new ClickableComponent(
-                new Rectangle(this.Box.X + Padding, this.Box.Y + Padding + textHeight + 12 + i * ButtonHeight, boxWidth - Padding * 2, ButtonHeight - 4),
-                choice.Label
-            )
+        this.Buttons = new List<ClickableComponent>();
+        for (int i = 0; i < this.Page.Choices.Length; i++)
+        {
+            string label = Game1.parseText(this.Page.Choices[i].Label, font, textWidth - 24);
+            int height = (int)font.MeasureString(label).Y + 16;
+            this.Buttons.Add(new ClickableComponent(new Rectangle(Padding, buttonOffset, textWidth, height), label)
             {
                 myID = FirstButtonId + i,
                 upNeighborID = i > 0 ? FirstButtonId + i - 1 : -1,
                 downNeighborID = i < this.Page.Choices.Length - 1 ? FirstButtonId + i + 1 : -1
-            })
-            .ToList();
+            });
+            buttonOffset += height + 6;
+        }
+
+        int boxHeight = buttonOffset + Padding - 6;
+        this.Box = new Rectangle(this.width - boxWidth - Math.Max(16, (int)(this.width * 0.03f)), Math.Max(8, (this.height - boxHeight) / 2), boxWidth, boxHeight);
+        foreach (ClickableComponent button in this.Buttons)
+            button.bounds.Offset(this.Box.X, this.Box.Y);
     }
 
     private void ResetSnap()
@@ -207,44 +338,35 @@ internal sealed class EncounterMenu : IClickableMenu
 
     private void DrawScene(SpriteBatch b)
     {
-        // darkness
-        float fade = (float)Math.Clamp(this.Elapsed / DoorStart, 0, 1);
-        Fill(b, new Rectangle(0, 0, this.width, this.height), Color.Black * (0.93f * fade));
-
-        // door
-        int doorHeight = (int)(this.height * 0.36f);
-        int doorWidth = (int)(doorHeight * 0.8f);
-        Rectangle door = new((this.width - doorWidth) / 2, (int)(this.height * 0.2f), doorWidth, doorHeight);
-        int frame = Math.Max(8, doorWidth / 10);
-        Color stone = this.Kind == CatKind.Devil ? new Color(92, 28, 30) : new Color(78, 74, 88);
-        Color glow = this.Kind == CatKind.Devil ? new Color(130, 20, 16) : new Color(38, 44, 74);
-        Fill(b, new Rectangle(door.X - frame, door.Y - frame, door.Width + frame * 2, door.Height + frame), stone * fade);
-        Fill(b, door, glow * fade);
-
-        // door panels slide into the walls
-        float open = (float)Math.Clamp((this.Elapsed - DoorStart) / (DoorEnd - DoorStart), 0, 1);
-        int panel = (int)(door.Width / 2 * (1 - open));
-        Color wood = new Color(70, 42, 28) * fade;
-        Fill(b, new Rectangle(door.X, door.Y, panel, door.Height), wood);
-        Fill(b, new Rectangle(door.Right - panel, door.Y, panel, door.Height), wood);
-
-        // cat walks out of the doorway toward the player
-        if (this.Elapsed >= DoorEnd)
+        if (this.WakeUp != null)
         {
-            float walk = (float)Math.Clamp((this.Elapsed - DoorEnd) / (WalkEnd - DoorEnd), 0, 1);
-            int size = (int)MathHelper.Lerp(doorHeight * 0.4f, doorHeight * 0.8f, walk);
-            int feet = (int)MathHelper.Lerp(door.Bottom, door.Bottom + this.height * 0.07f, walk);
-            int spriteFrame = !this.IntroDone
-                ? (int)(this.Elapsed / 130) % 4
-                : this.Elapsed % 3200 > 3050 ? CatSprites.BlinkFrame : CatSprites.SitFrame;
-            b.Draw(this.Cat, new Rectangle((this.width - size) / 2, feet - size, size, size), CatSprites.GetFrame(spriteFrame), Color.White);
+            this.WakeUp.Draw(b, this.width, this.height);
+            return;
         }
 
+        float fade = (float)Math.Clamp(this.Elapsed / DoorStart, 0, 1);
+        Fill(b, new Rectangle(0, 0, this.width, this.height), Color.Black * (this.StartsBlack ? 1 : Math.Min(1, fade * 2)));
+
+        // cover the screen with the room, cropping whatever doesn't fit
+        this.LoadDoorFrame((int)((this.Elapsed - DoorStart) / DoorFrameTime));
+        Texture2D door = this.DoorTexture!;
+        float scale = Math.Max(this.width / (float)door.Width, this.height / (float)door.Height);
+        int roomWidth = (int)Math.Ceiling(door.Width * scale), roomHeight = (int)Math.Ceiling(door.Height * scale);
+        Rectangle room = new((this.width - roomWidth) / 2, (this.height - roomHeight) / 2, roomWidth, roomHeight);
+
+        b.Draw(door, room, Color.White * fade);
+
+        this.DrawDust(b, room);
+        this.DrawCat(b, room);
+
         // title
-        if (this.Elapsed >= TitleStart)
+        float titleFade = (float)Math.Clamp((this.Elapsed - WalkStart) / 900, 0, 1);
+        if (titleFade > 0)
         {
             string title = this.Kind == CatKind.Devil ? "Meeting a Devil Cat" : "Meeting a Black Cat";
-            SpriteText.drawStringWithScrollCenteredAt(b, title, this.width / 2, (int)(this.height * 0.05f));
+            int y = (int)(this.height * 0.05f);
+            Fill(b, new Rectangle(0, y - 20, this.width, 88), Color.Black * (0.55f * titleFade));
+            SpriteText.drawStringHorizontallyCenteredAt(b, title, this.width / 2, y, alpha: titleFade, color: Color.White);
         }
 
         if (this.IntroDone)
@@ -253,18 +375,82 @@ internal sealed class EncounterMenu : IClickableMenu
         this.drawMouse(b);
     }
 
+    /// <summary>Decode a door frame if it isn't the current one.</summary>
+    private void LoadDoorFrame(int index)
+    {
+        index = Math.Clamp(index, 0, this.DoorFrames.Length - 1);
+        if (this.DoorTextureIndex == index)
+            return;
+
+        // SkiaSharp ships with the game, and decodes faster than Texture2D.FromStream
+        using SKCodec codec = SKCodec.Create(new MemoryStream(this.DoorFrames[index]));
+        using SKBitmap image = SKBitmap.Decode(codec, new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        this.DoorTexture ??= new Texture2D(Game1.graphics.GraphicsDevice, image.Width, image.Height);
+        this.DoorTexture.SetData(image.Bytes);
+        this.DoorTextureIndex = index;
+    }
+
+    /// <summary>Draw dust floating in the light from the hall.</summary>
+    private void DrawDust(SpriteBatch b, Rectangle room)
+    {
+        float light = (float)Math.Clamp((this.Elapsed - WalkStart + 900) / 1500, 0, 1);
+        if (light <= 0)
+            return;
+
+        double seconds = this.Elapsed / 1000;
+        for (int i = 0; i < 45; i++)
+        {
+            double seed = i * 0.6180339887;
+            double x = 0.42 + 0.17 * ((seed * 7.3 + seconds * 0.006 + Math.Sin(seconds * 0.35 + i) * 0.03 + 1) % 1);
+            double y = 0.1 + 0.75 * ((seed * 3.1 + seconds * (0.008 + i % 5 * 0.002)) % 1);
+            float glow = (float)(0.16 + 0.14 * Math.Sin(seconds * 0.9 + i * 2.4)) * light;
+            int size = Math.Max(1, room.Height / 180);
+            Fill(b, new Rectangle(room.X + (int)(room.Width * x), room.Y + (int)(room.Height * y), size, size), new Color(205, 220, 255) * glow);
+        }
+    }
+
+    private void DrawCat(SpriteBatch b, Rectangle room)
+    {
+        if (this.Elapsed < WalkStart)
+            return;
+
+        // 0 is far down the hall, and 1 is on the threshold
+        double walked = Math.Clamp((this.Elapsed - WalkStart) / (WalkEnd - WalkStart), 0, 1);
+        int frame = !this.IntroDone ? (int)(this.Elapsed / 140) % 4
+            : this.Kind == CatKind.Black && this.Elapsed % 3200 > 3050 ? CatSprites.BlinkFrame // the devil cat never blinks
+            : CatSprites.SitFrame;
+        if (this.LeaveStart != null)
+        {
+            walked = 1 - (this.Elapsed - this.LeaveStart.Value) / LeaveTime;
+            if (walked <= 0)
+                return;
+            frame = 8 + (int)(this.Elapsed / 140) % 4;
+        }
+
+        float near = (float)(walked * walked); // perspective: it seems to speed up as it gets closer
+        int size = (int)MathHelper.Lerp(room.Height * 0.1f, room.Height * 0.36f, near);
+        int feet = room.Y + (int)MathHelper.Lerp(room.Height * 0.56f, room.Height * 0.87f, near);
+        int left = room.X + room.Width / 2 - size / 2;
+        float visible = (float)Math.Clamp(walked * 5, 0, 1);
+
+        // the hall light is behind the cat, so its shadow falls toward the player
+        int footPixels = size * 2 / CatSprites.FrameSize; // empty space below the feet
+        b.Draw(this.Cat, new Rectangle(left, feet - footPixels * 2, size, (int)(size * 0.8f)), CatSprites.GetFrame(frame), Color.Black * (0.45f * visible), 0, Vector2.Zero, SpriteEffects.FlipVertically, 0);
+        Color light = Color.Lerp(new Color(120, 132, 165), Color.White, near);
+        b.Draw(this.Cat, new Rectangle(left, feet - size + footPixels, size, size), CatSprites.GetFrame(frame), light * visible);
+    }
+
     private void DrawPage(SpriteBatch b)
     {
-        SpriteFont font = Game1.smallFont;
-        drawTextureBox(b, this.Box.X, this.Box.Y, this.Box.Width, this.Box.Height, Color.White);
-        Utility.drawTextWithShadow(b, this.WrappedText, font, new Vector2(this.Box.X + Padding, this.Box.Y + Padding), Game1.textColor);
+        Fill(b, this.Box, Color.Black * 0.78f);
+        Color textColor = new(232, 224, 210);
+        b.DrawString(Game1.smallFont, this.WrappedText, new Vector2(this.Box.X + Padding, this.Box.Y + Padding), textColor);
 
         foreach (ClickableComponent button in this.Buttons)
         {
-            if (button.containsPoint(Game1.getMouseX(), Game1.getMouseY()))
-                Fill(b, button.bounds, Color.SaddleBrown * 0.25f);
-            int textY = button.bounds.Y + (button.bounds.Height - font.LineSpacing) / 2;
-            Utility.drawTextWithShadow(b, "> " + button.name, font, new Vector2(button.bounds.X + 12, textY), Game1.textColor);
+            bool hovered = button.containsPoint(Game1.getMouseX(), Game1.getMouseY());
+            Fill(b, button.bounds, Color.White * (hovered ? 0.2f : 0.07f));
+            b.DrawString(Game1.smallFont, button.name, new Vector2(button.bounds.X + 12, button.bounds.Y + 10), hovered ? Color.White : textColor);
         }
     }
 

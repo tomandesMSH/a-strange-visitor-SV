@@ -1,5 +1,37 @@
 {
-  "encounter.black.text": "A black cat watches you from the doorway.",
-  "encounter.devil.text": "Something with glowing eyes smiles at you.",
-  "encounter.sleep": "Go to sleep"
+  "encounter.sleep": "Go to sleep",
+
+  "black.greeting": "A black cat stands in the doorway. It doesn't make a sound.",
+  "black.reach": "Reach out your hand",
+  "black.scratch": "It lets you get close, then its claws rake across your hand. By the time you look up, it's gone. That will still hurt in the morning.",
+  "black.flee": "It looks at you for a moment, then turns around and slips back into the dark.",
+  "black.stray": "It walks past your hand, back out the door, and into the night. It doesn't seem to know the way home.",
+
+  "devil.greeting": "The cat looks straight at you. You understand it perfectly. \"Something for tomorrow. You pay when you wake up.\"",
+  "devil.deal-health": "{{boost}}, for {{price}}% of your health",
+  "devil.deal-energy": "{{boost}}, for {{price}}% of your energy",
+  "devil.refuse": "Refuse",
+  "devil.accepted": "\"Sleep well.\" It leaves without looking back.",
+  "devil.refused": "\"Another night, then.\" It leaves without looking back.",
+
+  "boost.name": "A strange visitor",
+  "boost.source": "the cat",
+  "boost.speed": "speed",
+  "boost.luck": "luck",
+  "boost.attack": "attack",
+  "boost.defense": "defense",
+  "boost.magnet": "magnetism",
+  "boost.mining": "mining",
+  "boost.fishing": "fishing",
+  "boost.farming": "farming",
+  "boost.foraging": "foraging",
+
+  "morning.boost": "The cat kept its word: {{boost}} today.",
+  "morning.health": "The cat took its price: -{{amount}} health.",
+  "morning.energy": "The cat took its price: -{{amount}} energy.",
+  "morning.scratch": "The scratch still stings: -{{amount}} health.",
+  "morning.stray": "You hear a faint meow. The black cat is lost somewhere: {{location}}.",
+
+  "stray.found": "You found the black cat! {{boost}} until the end of the day.",
+  "stray.gone": "The meowing has stopped. The black cat found its own way."
 }

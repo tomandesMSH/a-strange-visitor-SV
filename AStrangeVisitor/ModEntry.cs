@@ -1,52 +1,144 @@
 using StardewModdingAPI;
+using StardewModdingAPI.Events;
 using StardewValley;
 
 namespace AStrangeVisitor;
 
 internal sealed class ModEntry : Mod
 {
-    /// <summary>Keeps the choice of visitor independent from other random rolls made for the same day.</summary>
-    private const int VisitorSeed = 72101;
+    private const string SaveKey = "state";
 
-    private ModConfig Config = null!; // set in Entry
+    // set in Entry
+    private ModConfig Config = null!;
+    private Boosts Boosts = null!;
+    private Encounters Encounters = null!;
+    private StrayCat StrayCat = null!;
+
+    /// <summary>What last night's encounter does today, if anything.</summary>
+    private SaveState? Today;
 
     public override void Entry(IModHelper helper)
     {
         this.Config = helper.ReadConfig<ModConfig>();
+        this.Boosts = new Boosts(this.ModManifest.UniqueID, helper, this.Config);
+        this.Encounters = new Encounters(helper.Translation, this.Config, this.Boosts, this.Monitor);
+        this.StrayCat = new StrayCat(helper, this.Monitor, this.OnStrayCatFound);
+        EncounterMenu.DoorFolder = Path.Combine(helper.DirectoryPath, "assets", "door");
 
-        SleepInterceptor.Apply(helper, this.ModManifest.UniqueID, this.Monitor, () => this.CreateEncounter(this.PickVisitor()));
+        SleepInterceptor.Apply(helper, this.ModManifest.UniqueID, this.Monitor, () => this.Encounters.Create());
 
-        helper.Events.GameLoop.SaveLoaded += (_, _) =>
+        helper.Events.GameLoop.UpdateTicked += (_, _) => (Game1.activeClickableMenu as EncounterMenu)?.AfterGameUpdate();
+        helper.Events.GameLoop.SaveLoaded += this.OnSaveLoaded;
+        helper.Events.GameLoop.Saving += this.OnSaving;
+        helper.Events.GameLoop.DayStarted += this.OnDayStarted;
+        helper.ConsoleCommands.Add(
+            "cat_summon",
+            "Starts an encounter right away, without sleeping. What happens in it still applies to the next day.\n\n"
+            + "Usage: cat_summon <black|devil>\nUsage: cat_summon black <scratch|flee|stray>",
+            this.OnSummonCommand
+        );
+    }
+
+    private void OnSaveLoaded(object? sender, SaveLoadedEventArgs e)
+    {
+        this.Encounters.Tomorrow = null;
+        this.Today = null;
+
+        if (Context.IsMultiplayer)
+            this.Monitor.Log("This mod only supports singleplayer, so it's disabled for this multiplayer save.", LogLevel.Warn);
+        else
+            this.Today = this.Helper.Data.ReadSaveData<SaveState>(SaveKey);
+    }
+
+    /// <summary>Store last night's encounter with the new day, or clear the entry if there wasn't one.</summary>
+    private void OnSaving(object? sender, SavingEventArgs e)
+    {
+        if (Context.IsMultiplayer)
+            return;
+
+        this.Today = this.Encounters.Tomorrow;
+        this.Encounters.Tomorrow = null;
+        this.Helper.Data.WriteSaveData(SaveKey, this.Today);
+    }
+
+    /// <summary>Apply last night's encounter. This also runs after loading a save, which starts from full health and energy again.</summary>
+    private void OnDayStarted(object? sender, DayStartedEventArgs e)
+    {
+        this.Boosts.Clear();
+        this.StrayCat.Remove();
+
+        SaveState? today = this.Today;
+        this.Today = null;
+        if (today == null || today.Day != Game1.stats.DaysPlayed || Context.IsMultiplayer)
+            return;
+
+        foreach (Boost boost in today.Boosts)
         {
-            if (Context.IsMultiplayer)
-                this.Monitor.Log("This mod only supports singleplayer, so it's disabled for this multiplayer save.", LogLevel.Warn);
-        };
-        helper.ConsoleCommands.Add("cat_summon", "Starts an encounter right away, without sleeping.\n\nUsage: cat_summon <black|devil>", this.OnSummonCommand);
+            this.Boosts.Add(boost);
+            this.ShowMessage("morning.boost", new { boost = this.Boosts.Describe(boost) });
+        }
+        this.TakePrices(today);
+
+        if (today.CatStrayed && this.StrayCat.Hide() is GameLocation location)
+            this.ShowMessage("morning.stray", new { location = location.DisplayName });
     }
 
-    /// <summary>Choose tonight's visitor. It only depends on the save and day, so reloading doesn't change it.</summary>
-    private CatKind PickVisitor()
+    private void TakePrices(SaveState today)
     {
-        return Utility.CreateDaySaveRandom(VisitorSeed).NextDouble() < this.Config.BlackCatChance
-            ? CatKind.Black
-            : CatKind.Devil;
+        Farmer player = Game1.player;
+
+        int damage = today.ScratchDamage + (int)Math.Ceiling(player.health * today.HealthPricePercent / 100.0);
+        int newHealth = LimitLoss(player.health, damage, player.maxHealth * this.Config.MinHealthPercent / 100);
+        if (newHealth < player.health)
+        {
+            this.ShowMessage(today.ScratchDamage > 0 ? "morning.scratch" : "morning.health", new { amount = player.health - newHealth });
+            player.health = newHealth;
+        }
+
+        int energy = (int)player.Stamina;
+        int newEnergy = LimitLoss(energy, (int)Math.Ceiling(energy * today.EnergyPricePercent / 100.0), player.MaxStamina * this.Config.MinEnergyPercent / 100);
+        if (newEnergy < energy)
+        {
+            this.ShowMessage("morning.energy", new { amount = energy - newEnergy });
+            player.Stamina = newEnergy;
+        }
     }
 
-    private EncounterMenu CreateEncounter(CatKind kind)
+    /// <summary>Subtract a loss without going below a minimum. If the value is already below the minimum, it stays as is.</summary>
+    private static int LimitLoss(int value, int loss, int minimum)
     {
-        string text = this.Helper.Translation.Get(kind == CatKind.Black ? "encounter.black.text" : "encounter.devil.text");
-        EncounterPage page = new(text, new EncounterChoice(this.Helper.Translation.Get("encounter.sleep"), () => null));
-        this.Monitor.Log($"Starting an encounter with the {kind} cat.", LogLevel.Trace);
-        return new EncounterMenu(kind, page, this.Monitor);
+        return Math.Min(value, Math.Max(value - Math.Max(0, loss), Math.Max(1, minimum)));
+    }
+
+    private void OnStrayCatFound()
+    {
+        Boost boost = this.Encounters.GetFoundBoost();
+        this.Boosts.Add(boost);
+        this.ShowMessage("stray.found", new { boost = this.Boosts.Describe(boost) });
+    }
+
+    private void ShowMessage(string key, object tokens)
+    {
+        string text = Game1.parseText(this.Helper.Translation.Get(key, tokens), Game1.dialogueFont, 640);
+        Game1.addHUDMessage(new HUDMessage(text) { noIcon = true, timeLeft = 7000 });
     }
 
     private void OnSummonCommand(string command, string[] args)
     {
-        if (args.Length != 1 || !Enum.TryParse(args[0], ignoreCase: true, out CatKind kind) || !Enum.IsDefined(kind))
-            this.Monitor.Log("Usage: cat_summon <black|devil>", LogLevel.Error);
+        CatKind? kind = Parse<CatKind>(args.ElementAtOrDefault(0));
+        BlackCatOutcome? outcome = Parse<BlackCatOutcome>(args.ElementAtOrDefault(1));
+        bool valid = args.Length == 1 ? kind != null : args.Length == 2 && kind == CatKind.Black && outcome != null;
+
+        if (!valid)
+            this.Monitor.Log("Usage: cat_summon <black|devil>, or cat_summon black <scratch|flee|stray>", LogLevel.Error);
         else if (!Context.IsPlayerFree || Context.IsMultiplayer)
             this.Monitor.Log("Load a singleplayer save and close any menus first.", LogLevel.Error);
         else
-            Game1.activeClickableMenu = this.CreateEncounter(kind);
+            Game1.activeClickableMenu = this.Encounters.Create(kind, outcome);
+    }
+
+    private static T? Parse<T>(string? value) where T : struct, Enum
+    {
+        return Enum.TryParse(value, ignoreCase: true, out T parsed) && Enum.IsDefined(parsed) ? parsed : null;
     }
 }

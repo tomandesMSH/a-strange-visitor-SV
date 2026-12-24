@@ -43,24 +43,35 @@ internal static class CatSprites
                 continue; // transparent, or the shadow
 
             float light = (pixel.R * 0.3f + pixel.G * 0.6f + pixel.B * 0.1f) / 255f;
-            pixels[i] = kind == CatKind.Black
-                ? new Color(0.05f + light * 0.24f, 0.05f + light * 0.23f, 0.08f + light * 0.32f)
-                : new Color(0.12f + light * 0.75f, 0.01f + light * 0.12f, 0.04f + light * 0.12f);
+            pixels[i] = new Color(0.05f + light * 0.19f, 0.05f + light * 0.18f, 0.07f + light * 0.23f);
         }
 
-        Color eyes = kind == CatKind.Black ? new Color(150, 230, 90) : new Color(255, 225, 40);
+        // the only things that give the devil cat away are its amber eyes and two small horns
+        Color eyes = kind == CatKind.Devil ? new Color(255, 170, 40) : new Color(150, 230, 90);
+        Color horns = new(134, 112, 98);
         foreach ((int frame, int row) in EyeRows)
         {
             Rectangle area = GetFrame(frame);
             foreach (int x in new[] { 14, 18 })
             {
-                for (int y = row; y < row + 2; y++)
+                Paint(area, x, row, eyes);
+                Paint(area, x, row + 1, eyes);
+            }
+            if (kind == CatKind.Devil)
+            {
+                foreach (int x in new[] { 15, 17 })
                 {
-                    int index = (area.Y + y) * source.Width + area.X + x;
-                    if (index < pixels.Length)
-                        pixels[index] = eyes;
+                    Paint(area, x, row - 4, horns);
+                    Paint(area, x, row - 5, horns);
                 }
             }
+        }
+
+        void Paint(Rectangle area, int x, int y, Color color)
+        {
+            int index = (area.Y + y) * source.Width + area.X + x;
+            if (index < pixels.Length)
+                pixels[index] = color;
         }
 
         Texture2D result = new(Game1.graphics.GraphicsDevice, source.Width, source.Height);

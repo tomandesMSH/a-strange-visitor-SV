@@ -124,6 +124,7 @@ internal sealed class SleepInterceptor
         this.IsResuming = true;
         try
         {
+            Game1.changeMusicTrack("none"); // don't bring the room's music back just for the fade to black
             this.StartSleep.Invoke(this.SleepLocation ?? Game1.currentLocation, null);
             this.Monitor.Log("The encounter is over, falling asleep.", LogLevel.Trace);
         }

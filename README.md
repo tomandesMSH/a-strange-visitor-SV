@@ -1,6 +1,11 @@
 # a strange visitor
 
-A SMAPI mod for Stardew Valley 1.6.15. When you go to bed, the door opens and a black cat or a devil cat walks in.
+A SMAPI mod for Stardew Valley 1.6.15. When you go to bed, the door opens and a cat walks in. Look closely, because there are two of them.
+
+- **The black cat** might scratch you, run away, or get lost. If it's lost, it hides somewhere in the valley the next day until 8 PM. Find it for a boost that lasts the rest of the day.
+- **The devil cat** offers deals: a boost for the whole next day, paid with part of the health or energy you wake up with. You can always refuse, and it never takes your maximum health or energy.
+
+No one visits if you pass out or sleep in a tent. Click or press Escape to skip ahead in a cutscene, or set `WakeUpScene` to `false` in `config.json` to go straight to the door.
 
 ## Install
 1. Install [SMAPI](https://smapi.io) if you don't have it yet.
@@ -13,6 +18,11 @@ Singleplayer only. The mod disables itself in multiplayer.
 
 ## SMAPI console
 - `cat_summon <black|devil>`: start an encounter right away, without sleeping.
+- `cat_summon black <scratch|flee|stray>`: the same, with a specific outcome.
+
+What happens in a summoned encounter still applies to the next day.
 
 ## For developers
 Run `dotnet build AStrangeVisitor` with the .NET SDK and SMAPI installed. The mod is copied into the game's `Mods` folder automatically.
+
+The door is an original 3D model, rendered with `tools/render_door.py` in Blender and turned into pixel art with `tools/pixelate_door.py`.
