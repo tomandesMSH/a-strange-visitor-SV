@@ -11,11 +11,13 @@ internal sealed class EncounterMenu : IClickableMenu
 {
     // timeline in milliseconds
     private const double DoorStart = 600;
+    private const double DoorEnd = 1500;
     private const double WalkEnd = 2700;
 
     private readonly CatKind Kind;
 
     private double Elapsed;
+    private bool PlayedDoorSound;
 
     private bool IntroDone => this.Elapsed >= WalkEnd;
 
@@ -29,6 +31,12 @@ internal sealed class EncounterMenu : IClickableMenu
     {
         base.update(time);
         this.Elapsed += time.ElapsedGameTime.TotalMilliseconds;
+
+        if (!this.PlayedDoorSound && this.Elapsed >= DoorStart)
+        {
+            this.PlayedDoorSound = true;
+            Game1.playSound("doorCreak");
+        }
     }
 
     public override void receiveLeftClick(int x, int y, bool playSound = true)
@@ -57,6 +65,13 @@ internal sealed class EncounterMenu : IClickableMenu
         Color glow = this.Kind == CatKind.Devil ? new Color(130, 20, 16) : new Color(38, 44, 74);
         Fill(b, new Rectangle(door.X - frame, door.Y - frame, door.Width + frame * 2, door.Height + frame), stone * fade);
         Fill(b, door, glow * fade);
+
+        // door panels slide into the walls
+        float open = (float)Math.Clamp((this.Elapsed - DoorStart) / (DoorEnd - DoorStart), 0, 1);
+        int panel = (int)(door.Width / 2 * (1 - open));
+        Color wood = new Color(70, 42, 28) * fade;
+        Fill(b, new Rectangle(door.X, door.Y, panel, door.Height), wood);
+        Fill(b, new Rectangle(door.Right - panel, door.Y, panel, door.Height), wood);
 
         this.drawMouse(b);
     }
