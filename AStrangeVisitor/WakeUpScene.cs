@@ -28,6 +28,9 @@ internal sealed class WakeUpScene : IDisposable
 
     private const double StepFrameTime = 260;
 
+    /// <summary>How often the sleeping body glitches, and for how long.</summary>
+    private const double GlitchInterval = 1800, GlitchLength = 500;
+
     /// <summary>The walking animation frames when facing down, sideways, and up.</summary>
     private static readonly int[] DownFrames = { 1, 0, 2, 0 }, SideFrames = { 7, 6, 8, 6 }, UpFrames = { 13, 12, 14, 12 };
 
@@ -156,13 +159,15 @@ internal sealed class WakeUpScene : IDisposable
         player.blinkTimer = -4000;
     }
 
-    /// <summary>Draw the player still asleep in bed after they got up. This must run while the game is drawing the world.</summary>
+    /// <summary>Draw the player still asleep in bed after they got up, twitching and glitching now and then. This must run while the game is drawing the world.</summary>
     public void DrawSleeper(SpriteBatch b)
     {
         if (this.IsRestored || this.Strength <= 0 || this.Elapsed < WalkTime)
             return;
 
         Farmer player = Game1.player;
+        bool glitch = (this.Elapsed - WalkTime) % GlitchInterval > GlitchInterval - GlitchLength;
+        int step = (int)(this.Elapsed / 80);
         try
         {
             player.Position = this.Path[0];
@@ -170,12 +175,39 @@ internal sealed class WakeUpScene : IDisposable
             player.FarmerSprite.setCurrentSingleFrame(DownFrames[1]);
             player.FarmerSprite.UpdateSourceRect();
             player.currentEyes = 1;
+            if (glitch)
+            {
+                // colored copies split off to the sides
+                int split = 8 + step % 3 * 8;
+                this.DrawSleeperCopy(b, new Vector2(-split, step % 2 * 4), new Color(190, 90, 255) * 0.5f);
+                this.DrawSleeperCopy(b, new Vector2(split, step % 2 * -4), new Color(90, 255, 170) * 0.5f);
+
+                // the body twitches, and its eyes open
+                player.Position += new Vector2((step * 7 % 5 - 2) * 4, 0);
+                player.currentEyes = step % 4 == 0 ? 1 : 0;
+                if (step % 5 == 0)
+                {
+                    player.faceDirection(Game1.up);
+                    player.FarmerSprite.setCurrentSingleFrame(UpFrames[1]);
+                    player.FarmerSprite.UpdateSourceRect();
+                }
+            }
             player.draw(b);
         }
         finally
         {
             this.PosePlayer();
         }
+    }
+
+    private void DrawSleeperCopy(SpriteBatch b, Vector2 offset, Color color)
+    {
+        Farmer player = Game1.player;
+        Vector2 origin = new(0, (128 - player.GetBoundingBox().Height / 2) / 4f + 4);
+        player.FarmerRenderer.draw(
+            b, new FarmerSprite.AnimationFrame(DownFrames[1], 100, false, false), DownFrames[1], new Rectangle(0, 0, 16, 32),
+            Game1.GlobalToLocal(Game1.viewport, player.Position + offset), origin, player.StandingPixel.Y / 10000f - 0.0005f, Game1.down, color, 0, 1, player
+        );
     }
 
     public void Draw(SpriteBatch b, int width, int height)
