@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using StardewModdingAPI;
 using StardewValley;
 using StardewValley.BellsAndWhistles;
 using StardewValley.Menus;
@@ -30,6 +31,7 @@ internal sealed class EncounterMenu : IClickableMenu
     private const int FirstButtonId = 1000;
 
     private readonly CatKind Kind;
+    private readonly IMonitor Monitor;
     private readonly Texture2D Cat;
 
     private EncounterPage Page;
@@ -38,17 +40,19 @@ internal sealed class EncounterMenu : IClickableMenu
     private double Elapsed;
     private bool PlayedDoorSound;
     private bool PlayedCatSound;
+    private bool Failed;
 
     /// <summary>The visible buttons. This must be a public field so the game finds it for controller navigation.</summary>
     public List<ClickableComponent> Buttons = new();
 
     private bool IntroDone => this.Elapsed >= WalkEnd;
 
-    public EncounterMenu(CatKind kind, EncounterPage page)
+    public EncounterMenu(CatKind kind, EncounterPage page, IMonitor monitor)
         : base(0, 0, Game1.uiViewport.Width, Game1.uiViewport.Height)
     {
         this.Kind = kind;
         this.Page = page;
+        this.Monitor = monitor;
         this.Cat = CatSprites.Get(kind);
         this.LayOut();
     }
@@ -56,6 +60,12 @@ internal sealed class EncounterMenu : IClickableMenu
     public override void update(GameTime time)
     {
         base.update(time);
+        if (this.Failed)
+        {
+            this.exitThisMenu(playSound: false);
+            return;
+        }
+
         bool wasDone = this.IntroDone;
         this.Elapsed += time.ElapsedGameTime.TotalMilliseconds;
 
@@ -115,7 +125,19 @@ internal sealed class EncounterMenu : IClickableMenu
 
     public override void draw(SpriteBatch b)
     {
-        this.DrawScene(b);
+        if (this.Failed)
+            return;
+
+        try
+        {
+            this.DrawScene(b);
+        }
+        catch (Exception ex)
+        {
+            // never leave the player stuck behind a broken screen
+            this.Monitor.Log($"Couldn't draw the encounter, so it was skipped.\n{ex}", LogLevel.Error);
+            this.Failed = true;
+        }
     }
 
     private void SkipIntro()
@@ -129,7 +151,16 @@ internal sealed class EncounterMenu : IClickableMenu
     {
         Game1.playSound("smallSelect");
 
-        EncounterPage? next = this.Page.Choices[index].OnChosen();
+        EncounterPage? next = null;
+        try
+        {
+            next = this.Page.Choices[index].OnChosen();
+        }
+        catch (Exception ex)
+        {
+            this.Monitor.Log($"Couldn't apply the encounter choice.\n{ex}", LogLevel.Error);
+        }
+
         if (next == null)
         {
             this.exitThisMenu(playSound: false);
