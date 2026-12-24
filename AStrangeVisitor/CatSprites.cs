@@ -12,6 +12,9 @@ internal static class CatSprites
     public const int FrameSize = 32;
     public const int SitFrame = 18;
 
+    /// <summary>The top pixel of the eyes in each front-facing frame. Eyes are two pixels high, at X positions 14 and 18.</summary>
+    private static readonly Dictionary<int, int> EyeRows = new() { [0] = 23, [1] = 24, [2] = 23, [3] = 24, [SitFrame] = 18 };
+
     private static readonly Dictionary<CatKind, Texture2D> Cache = new();
 
     public static Texture2D Get(CatKind kind)
@@ -42,6 +45,21 @@ internal static class CatSprites
             pixels[i] = kind == CatKind.Black
                 ? new Color(0.05f + light * 0.24f, 0.05f + light * 0.23f, 0.08f + light * 0.32f)
                 : new Color(0.12f + light * 0.75f, 0.01f + light * 0.12f, 0.04f + light * 0.12f);
+        }
+
+        Color eyes = kind == CatKind.Black ? new Color(150, 230, 90) : new Color(255, 225, 40);
+        foreach ((int frame, int row) in EyeRows)
+        {
+            Rectangle area = GetFrame(frame);
+            foreach (int x in new[] { 14, 18 })
+            {
+                for (int y = row; y < row + 2; y++)
+                {
+                    int index = (area.Y + y) * source.Width + area.X + x;
+                    if (index < pixels.Length)
+                        pixels[index] = eyes;
+                }
+            }
         }
 
         Texture2D result = new(Game1.graphics.GraphicsDevice, source.Width, source.Height);
