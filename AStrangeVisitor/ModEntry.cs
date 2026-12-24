@@ -26,7 +26,7 @@ internal sealed class ModEntry : Mod
         this.StrayCat = new StrayCat(helper, this.Monitor, this.OnStrayCatFound);
         EncounterMenu.DoorFolder = Path.Combine(helper.DirectoryPath, "assets", "door");
 
-        SleepInterceptor.Apply(helper, this.ModManifest.UniqueID, this.Monitor, () => this.Encounters.Create());
+        SleepInterceptor.Apply(helper, this.ModManifest.UniqueID, this.Monitor, () => this.Encounters.HasVisitorTonight(), () => this.Encounters.Create());
 
         helper.Events.GameLoop.UpdateTicked += (_, _) => (Game1.activeClickableMenu as EncounterMenu)?.AfterGameUpdate();
         helper.Events.Display.RenderedStep += (_, e) =>

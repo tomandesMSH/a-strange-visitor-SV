@@ -42,6 +42,17 @@ internal sealed class Encounters
         this.Monitor = monitor;
     }
 
+    /// <summary>Get whether a cat visits tonight.</summary>
+    public bool HasVisitorTonight()
+    {
+        Random random = Utility.CreateDaySaveRandom(VisitorSeed);
+        random.NextDouble(); // the first roll picks which cat it is
+        bool visits = random.NextDouble() < this.Config.VisitChance;
+        if (!visits)
+            this.Monitor.Log("No cat visits tonight.", LogLevel.Trace);
+        return visits;
+    }
+
     /// <summary>Create an encounter.</summary>
     /// <param name="kind">The visitor, or <c>null</c> for tonight's own.</param>
     /// <param name="outcome">What the black cat does, or <c>null</c> for tonight's own.</param>

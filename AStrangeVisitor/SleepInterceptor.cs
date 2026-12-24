@@ -27,6 +27,7 @@ internal sealed class SleepInterceptor
     private static SleepInterceptor? Instance;
 
     private readonly IMonitor Monitor;
+    private readonly Func<bool> HasVisitor;
     private readonly Func<IClickableMenu> CreateEncounter;
     private readonly MethodInfo StartSleep;
 
@@ -35,16 +36,18 @@ internal sealed class SleepInterceptor
     private bool HadEncounterToday;
     private bool IsResuming;
 
-    private SleepInterceptor(MethodInfo startSleep, Func<IClickableMenu> createEncounter, IMonitor monitor)
+    private SleepInterceptor(MethodInfo startSleep, Func<bool> hasVisitor, Func<IClickableMenu> createEncounter, IMonitor monitor)
     {
         this.StartSleep = startSleep;
+        this.HasVisitor = hasVisitor;
         this.CreateEncounter = createEncounter;
         this.Monitor = monitor;
     }
 
     /// <summary>Patch the game.</summary>
+    /// <param name="hasVisitor">Gets whether there's an encounter tonight.</param>
     /// <param name="createEncounter">Creates the menu for tonight's encounter.</param>
-    public static void Apply(IModHelper helper, string modId, IMonitor monitor, Func<IClickableMenu> createEncounter)
+    public static void Apply(IModHelper helper, string modId, IMonitor monitor, Func<bool> hasVisitor, Func<IClickableMenu> createEncounter)
     {
         MethodInfo? startSleep = AccessTools.Method(typeof(GameLocation), "startSleep", Type.EmptyTypes);
         if (startSleep == null)
@@ -53,7 +56,7 @@ internal sealed class SleepInterceptor
             return;
         }
 
-        Instance = new SleepInterceptor(startSleep, createEncounter, monitor);
+        Instance = new SleepInterceptor(startSleep, hasVisitor, createEncounter, monitor);
         new Harmony(modId).Patch(startSleep, prefix: new HarmonyMethod(typeof(SleepInterceptor), nameof(Before_StartSleep)));
 
         helper.Events.GameLoop.UpdateTicked += Instance.OnUpdateTicked;
@@ -78,6 +81,8 @@ internal sealed class SleepInterceptor
             return false;
         if (Game1.player.sleptInTemporaryBed.Value)
             return false; // a tent has no door
+        if (!this.HasVisitor())
+            return false;
 
         this.HadEncounterToday = true;
         this.SleepLocation = location;
