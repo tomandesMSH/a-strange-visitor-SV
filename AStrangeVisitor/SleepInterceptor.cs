@@ -70,6 +70,8 @@ internal sealed class SleepInterceptor
             return true; // already on it
         if (this.HadEncounterToday || !Context.IsWorldReady)
             return false;
+        if (Game1.player.sleptInTemporaryBed.Value)
+            return false; // a tent has no door
 
         this.HadEncounterToday = true;
         this.SleepLocation = location;
