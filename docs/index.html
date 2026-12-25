@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>a strange visitor, a Stardew Valley mod</title>
+  <meta name="description" content="Some nights, someone knocks. A Stardew Valley mod where a black cat or a devil cat visits you before you fall asleep.">
+  <meta name="theme-color" content="#05040c">
+  <meta property="og:title" content="a strange visitor">
+  <meta property="og:description" content="Some nights, someone knocks. A Stardew Valley mod.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tomandesmsh.github.io/A-Strange-Visitor-SV/">
+  <meta property="og:image" content="https://tomandesmsh.github.io/A-Strange-Visitor-SV/header.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2305040c' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23ffaa28' d='M4 5h2v5H4zM10 5h2v5h-2z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1><img src="header.png" width="1300" height="372" alt="a strange visitor: some nights, someone knocks."></h1>
+  </header>
+
+  <main>
+    <section class="intro">
+      <p class="lead">You go to bed as usual. Then you wake up in the dark, and there's something at the door.</p>
+      <p>This is a mod for Stardew Valley. Some nights, a cat visits you before you fall asleep. Look closely, because there are two of them.</p>
+      <p class="buttons">
+        <a class="button main" href="https://www.nexusmods.com/stardewvalley/mods/57671?tab=files">Download from Nexus Mods</a>
+        <a class="button" href="https://github.com/tomandesMSH/A-Strange-Visitor-SV">Source code on GitHub</a>
+      </p>
+      <p class="note">Free. Needs Stardew Valley 1.6.15 and <a href="https://smapi.io">SMAPI</a> 4.5 or later. Singleplayer only.</p>
+    </section>
+
+    <figure>
+      <video src="door.mp4" poster="door.jpg" width="1280" height="720" muted loop playsinline controls preload="metadata" aria-label="A door creaks open onto a dim hall. A cat with amber eyes sits at the far end. Each time the light fades it's closer, and then many more eyes open in the dark."></video>
+      <figcaption>The mod has jump scares and a swaying, warping screen. This clip stops before the jump scare. In the game, you can skip the cutscene with a click and turn the warping off.</figcaption>
+    </figure>
+
+    <section class="cats">
+      <article class="black">
+        <div class="eyes" aria-hidden="true"><i></i><i></i></div>
+        <h2>The black cat</h2>
+        <p>It might scratch you, run away, or get lost. If it's lost, it hides somewhere in the valley the next day until 8 PM. Find it, and you get a boost for the rest of the day.</p>
+      </article>
+      <article class="devil">
+        <div class="eyes" aria-hidden="true"><i></i><i></i></div>
+        <h2>The devil cat</h2>
+        <p>It offers you a deal: a boost for tomorrow, paid with some of the health or energy you wake up with. You can always refuse.</p>
+        <p>Or it asks you to prove a skill. You get three minutes to gather a list of items from your chests in the dark, and take them back to bed.</p>
+      </article>
+    </section>
+
+    <section class="install">
+      <h2>Install</h2>
+      <ol>
+        <li>Install <a href="https://smapi.io">SMAPI</a>.</li>
+        <li>Download the mod and unzip it into your <code>Stardew Valley/Mods</code> folder.</li>
+        <li>Start the game through SMAPI and go to bed. A cat comes about one night in three.</li>
+      </ol>
+      <p>It's an early version, so back up your saves first. To uninstall, delete the <code>AStrangeVisitor</code> folder from <code>Mods</code>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>
+      <a href="https://www.nexusmods.com/stardewvalley/mods/57671">Nexus Mods page</a>
+      <a href="https://github.com/tomandesMSH/A-Strange-Visitor-SV/releases">All versions</a>
+      <a href="https://github.com/tomandesMSH/A-Strange-Visitor-SV/issues">Report a bug</a>
+    </p>
+    <p>Idea, design direction and playtesting by tomandes. The code, door animation and this page were made with Claude. This is a fan project, not affiliated with ConcernedApe.</p>
+  </footer>
+
+  <script>
+    // only play by itself for people who haven't asked for less motion
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      document.querySelector("video").play().catch(() => {});
+  </script>
+</body>
+</html>

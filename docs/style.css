@@ -1,0 +1,90 @@
+/* the colors come from the banner */
+:root {
+  --night: #05040c;
+  --bone: #ece4d6;
+  --dusk: #a897bb;
+  --amber: #ffaa28;
+  --green: #96e65a;
+  --edge: #2c2740;
+  /* lines the text up with the title inside the banner */
+  --side: clamp(1.25rem, 4.6vw, 60px);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0 auto;
+  max-width: 1300px;
+  background: var(--night);
+  color: var(--bone);
+  font: 1.125rem/1.6 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+h1 { margin: 0; }
+h1 img { display: block; width: 100%; height: auto; }
+
+h2 { margin: 0 0 0.5rem; font-size: 1.5rem; font-weight: normal; line-height: 1.25; }
+p { margin: 0 0 1rem; max-width: 36rem; }
+a { color: var(--amber); text-underline-offset: 0.2em; }
+a:hover { color: var(--bone); }
+a:focus-visible, video:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+code { font-size: 0.9em; }
+
+main { padding: 2.5rem var(--side) 0; }
+
+.lead { max-width: 30rem; font-size: 1.625rem; line-height: 1.4; }
+.note { color: var(--dusk); }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; max-width: none; margin: 1.75rem 0 1rem; }
+.button {
+  padding: 0.75rem 1.25rem;
+  border: 2px solid var(--dusk);
+  color: var(--bone);
+  text-decoration: none;
+}
+.button:hover { border-color: var(--bone); }
+.button.main { border-color: var(--amber); background: var(--amber); color: var(--night); font-weight: bold; }
+.button.main:hover { border-color: var(--bone); background: var(--bone); }
+
+figure { margin: 3.5rem 0; }
+video { display: block; width: 100%; height: auto; background: #000; }
+figcaption { margin-top: 0.75rem; max-width: 40rem; color: var(--dusk); font-size: 1rem; }
+
+.cats { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; }
+
+/* the same two-pixel eyes as in the game */
+.eyes { display: flex; gap: 24px; height: 16px; margin-bottom: 1.25rem; }
+.eyes i { width: 8px; background: var(--eye); box-shadow: 0 0 0 4px color-mix(in srgb, var(--eye) 18%, transparent); }
+.black { --eye: var(--green); }
+.devil { --eye: var(--amber); }
+
+/* the devil cat never blinks */
+.black .eyes { animation: blink 5s infinite; }
+@keyframes blink {
+  0%, 95%, 100% { transform: none; }
+  97% { transform: scaleY(0.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .black .eyes { animation: none; }
+}
+
+.install { margin-top: 3.5rem; }
+ol { margin: 0 0 1rem; padding-left: 1.4rem; max-width: 36rem; }
+li { margin-bottom: 0.4rem; }
+
+footer {
+  margin: 4rem var(--side) 0;
+  padding: 1.5rem 0 2.5rem;
+  border-top: 2px solid var(--edge);
+  color: var(--dusk);
+  font-size: 1rem;
+}
+footer p { max-width: 40rem; }
+footer p:first-child { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; }
+
+@media (max-width: 44rem) {
+  main { padding-top: 1.75rem; }
+  .lead { font-size: 1.375rem; }
+  .button { flex: 1 1 100%; text-align: center; }
+  .cats { grid-template-columns: 1fr; gap: 2.5rem; }
+}
