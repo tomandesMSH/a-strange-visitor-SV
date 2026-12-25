@@ -93,7 +93,7 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         this.DoorFrames = Directory.GetFiles(DoorFolder, "*.png").OrderBy(p => p, StringComparer.Ordinal).Select(File.ReadAllBytes).ToArray();
         if (this.DoorFrames.Length == 0)
             throw new InvalidOperationException($"There are no door images in '{DoorFolder}'. Try reinstalling the mod.");
-        this.Sounds = new[] { (DoorStart, "doorOpen", 1200), (CreakStart, "doorCreak", 1200) }
+        this.Sounds = new[] { (DoorStart, "doorOpen", 500), (CreakStart, "doorCreak", 400) }
             .Concat(CatEntrance.GetSounds(kind).Select(p => (p.Time + EntranceStart, p.Cue, p.Pitch)))
             .OrderBy(p => p.Item1)
             .ToArray();
@@ -399,7 +399,9 @@ internal sealed class EncounterMenu : IClickableMenu, IDisposable
         using SKCodec codec = SKCodec.Create(new MemoryStream(this.DoorFrames[index]));
         using SKBitmap image = SKBitmap.Decode(codec, new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
         this.DoorTexture ??= new Texture2D(Game1.graphics.GraphicsDevice, image.Width, image.Height);
-        this.DoorTexture.SetData(image.Bytes);
+        byte[] pixels = image.Bytes;
+        DoorLight.Darken(pixels, image.Width, image.Height);
+        this.DoorTexture.SetData(pixels);
         this.DoorTextureIndex = index;
     }
 
