@@ -4,7 +4,7 @@ A SMAPI mod for Stardew Valley 1.6.15. Some nights when you go to bed, someone k
 
 **Contains a jump scare and a swaying, warping screen.** You can skip the cutscene. The search for a cheat code is just as spooky, and ends with another jump scare if you run out of time, but you can always refuse it.
 
-- **The black cat** might scratch you, run away, or get lost. If it's lost, it hides somewhere in the valley the next day until 8 PM. Find it for a boost that lasts the rest of the day.
+- **The black cat** might scratch you, run away, or get lost. If it's lost, it hides somewhere in the valley the next day until 8 PM. Find it and it smiles, runs off, and leaves you a boost that lasts the rest of the day.
 - **The devil cat** offers deals: a boost for the whole next day, paid with part of the health or energy you wake up with. You can always refuse, and it never takes your maximum health or energy.
 - **Sometimes the devil cat shows a cheat code instead:** a list of items that proves you know a skill. You have 3 minutes to get up, gather them from the chests in your house, farm and farm buildings, and go back to bed. You keep the items and get a strong boost for the whole next day. If you don't own everything, the cat just leaves.
 
